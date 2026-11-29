@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>RailShield - Railway Cybersecurity Impact Analysis</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🚆</text></svg>">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <!-- Login page -->
+  <div id="login-page" class="login">
+    <div class="login-left">
+      <div class="brand big">
+        <div class="logo">🚆</div>
+        <div>
+          <h1>RailShield</h1>
+          <p>Railway Cybersecurity Impact Analysis</p>
+        </div>
+      </div>
+      <p class="kicker">Graduation Project I · Interactive Prototype</p>
+      <h2 class="hero-title">Understand the impact behind every security event.</h2>
+      <p class="hero-text">Explore how detected events are associated with modeled railway assets, then trace evidence-supported functional dependencies.</p>
+      <div class="login-train">🚄</div>
+      <div class="note teal">Research testbed — recorded and simulated data. This demonstration does not connect to railway operations.</div>
+    </div>
+
+    <div class="login-right">
+      <form id="login-form" class="card login-card" novalidate>
+        <p class="kicker small">Welcome back</p>
+        <h2>Enter RailShield</h2>
+        <p class="muted">Preview the end-user research workspace.</p>
+
+        <label for="workspace">Workspace name</label>
+        <input id="workspace" type="text" placeholder="e.g. RailShield Reviewer">
+
+        <label for="passphrase">Demo passphrase</label>
+        <input id="passphrase" type="password" placeholder="Any non-empty demo passphrase">
+
+        <button type="submit" class="btn primary full">Enter Research Workspace →</button>
+
+        <div class="note">Demo access only. This screen does not authenticate users or protect backend resources. Add real authentication before production use.</div>
+        <p class="tiny muted">Preview login is an added interface request, not a Phase 1 proposal requirement.</p>
+      </form>
+    </div>
+  </div>
+
+  <!-- Main app -->
+  <div id="app" class="app hidden">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="logo">🚆</div>
+        <div>
+          <h1>RailShield</h1>
+          <p>Railway Cybersecurity Impact Analysis</p>
+        </div>
+      </div>
+
+      <nav id="nav">
+        <a href="#/overview" data-page="overview"><span>▦</span> Overview</a>
+        <a href="#/events" data-page="events"><span>⬡</span> Security Events</a>
+        <a href="#/assets" data-page="assets"><span>🚆</span> Railway Assets</a>
+        <a href="#/graph" data-page="graph"><span>⛬</span> Dependency Map</a>
+        <a href="#/communications" data-page="communications"><span>▤</span> Communications</a>
+        <a href="#/archive" data-page="archive"><span>▣</span> Archive</a>
+        <a href="#/reports" data-page="reports"><span>▧</span> Reports</a>
+        <a href="#/evaluation" data-page="evaluation"><span>▥</span> Evaluation</a>
+      </nav>
+
+      <div class="status-box">
+        <strong>● Prototype status</strong>
+        <p class="ok">✓ UI interactions enabled</p>
+        <p class="ok">✓ Source registry loaded</p>
+        <p class="ok">✓ Demo fixture mode</p>
+        <p>Backend integration is NOT active.</p>
+      </div>
+    </aside>
+
+    <main>
+      <header class="topbar">
+        <div>
+          <h1 id="page-title">RailShield</h1>
+          <p id="page-subtitle" class="muted"></p>
+        </div>
+        <div class="top-right">
+          <span class="pill teal">⚗ Research Testbed</span>
+          <span class="pill">▤ Recorded / simulated data</span>
+          <button id="logout" class="avatar" title="Leave workspace">RS</button>
+        </div>
+      </header>
+
+      <div class="note warn">ⓘ Research prototype — no connection to live railway operations. All visible records use clearly labeled illustrative fixtures until real integration is implemented.</div>
+
+      <section id="content"></section>
+
+      <footer>RailShield © 2026 · Graduation Project I · Reference architecture and software demonstration only · No live telemetry</footer>
+    </main>
+  </div>
+
+  <!-- Popup dialog -->
+  <div id="modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-box">
+      <h2 id="modal-title"></h2>
+      <div id="modal-body"></div>
+      <button id="modal-close" class="btn">Close</button>
+    </div>
+  </div>
+
+  <script src="js/data.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
