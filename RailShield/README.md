@@ -46,7 +46,6 @@ On the login screen, enter any workspace name and any passphrase. This is a demo
 | Incident Analysis | Detection → mapping → impact for one event; blocked when mapping is unresolved |
 | Railway Assets | The six assets with function, inputs, outputs, identifiers, threats and sources |
 | Dependency Map | Graph of edges E01–E06 with an inspector and an accessible table |
-| Communications | Reference communication services (no live feed) |
 | Archive | Saved analysis snapshots |
 | Reports | Report preview and demo JSON download |
 | Evaluation | DoS and RF Jamming reference scenarios; metrics pending |
