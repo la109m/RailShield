@@ -1,0 +1,26 @@
+threat_id,asset_id,threat_scenario,mechanism_or_potential_effect,evidence_id,register_page
+LAMA-V2:THREAT:01,A01,ICS malware sabotage of traffic supervision,"Malware via phishing or removable media takes over traffic supervising systems; traffic stops urgently. Affected: remote monitoring, interlocking, train control, ATP. ENISA notes this has not yet occurred in rail.",LAMA-V2:THREAT:01,6
+LAMA-V2:THREAT:02,A01,Ransomware,Encrypts systems and disrupts activities; WannaCry hit Deutsche Bahn station screens in May 2017.,LAMA-V2:THREAT:02,6
+LAMA-V2:THREAT:03,A01,Spoofed messages to the dispatch host,False messages accepted by the host induce dispatcher misjudgment and unnecessary field action.,LAMA-V2:THREAT:03,6
+LAMA-V2:THREAT:04,A01,DoS on the dispatch–field link,Service outage and delay; hypothetical simulation: 1 h DoS → about 9 h cascading delay.,LAMA-V2:THREAT:04,6
+LAMA-V2:THREAT:05,A01,Attacks on operator interfaces (HMI),"Unauthorised access, message modification, DoS.",LAMA-V2:THREAT:05,6
+LAMA-V2:THREAT:06,A02,Compromise of signalling / train control (ENISA Scenario 1),"Attacker gathers information, builds a device to command junctions and trains, and feeds false information; can lead to an accident. Affected: interlocking systems, automatic train control. Low likelihood, very high impact (cf. Lodz 2008).",LAMA-V2:THREAT:06,6
+LAMA-V2:THREAT:07,A02,Blue Block spoofing or jamming,"A signal may be cleared during testing, bypassing vital isolation.",LAMA-V2:THREAT:07,6
+LAMA-V2:THREAT:08,A02,"Unauthorised access, DoS, message modification",Listed for traditional railway signalling.,LAMA-V2:THREAT:08,6
+LAMA-V2:THREAT:09,A02,Physical access to field logic,Breaching PLC-based vital logic needs physical intrusion; ENISA lists unauthorised physical access and sabotage.,LAMA-V2:THREAT:09,6
+LAMA-V2:THREAT:10,A03,Masquerade of radio messages,Intentional attacks on radio are treated qualitatively; Euroradio’s cryptographic safety code is sufficient only if key confidentiality is ensured.,LAMA-V2:THREAT:10,6
+LAMA-V2:THREAT:11,A03,Deletion or delay of radio messages,"Can matter when the RBC sends a shorter movement authority; mitigated by acknowledgements and radio link supervision, which are the trackside application’s responsibility.",LAMA-V2:THREAT:11,6
+LAMA-V2:THREAT:12,A03,Manipulation of information; rogue certificates,False information or forged / compromised credentials; key management is itself a listed signalling asset.,LAMA-V2:THREAT:12,6
+LAMA-V2:THREAT:13,A03,Train-to-trackside authentication attacks,ERTMS message authentication weaknesses.,LAMA-V2:THREAT:13,6
+LAMA-V2:THREAT:14,A04,"Interception, man-in-the-middle",Eavesdropping; interception between two endpoints.,LAMA-V2:THREAT:14,7
+LAMA-V2:THREAT:15,A04,"DoS, network & Mobile & communication outage,","Loss of the radio link; ETCS depends on radio quality and availability, which is outside ETCS scope.",LAMA-V2:THREAT:15,7
+LAMA-V2:THREAT:16,A04,"Jamming, DoS, stealthy replay on train-to-control wireless","Intermittent RF noise, flooding, delayed or replayed packets.",LAMA-V2:THREAT:16,7
+LAMA-V2:THREAT:17,A05,Train control compromise (ENISA Scenarios 1–2),Device used to control trains; malware affects train control and ATP.,LAMA-V2:THREAT:17,7
+LAMA-V2:THREAT:18,A05,Corrupted or inserted balise messages,Eurobalise is a non-trusted channel; cross-talk has a safety target. Integrity attacks on balise data are studied.,LAMA-V2:THREAT:18,7
+LAMA-V2:THREAT:19,A05,Masqueraded radio messages to the train,"As for A03, received on board.",LAMA-V2:THREAT:19,7
+LAMA-V2:THREAT:20,A05,On-board network attacks,MVB interception and spoofing; CAN replay and arbitration; TCP/IP DoS.,LAMA-V2:THREAT:20,7
+LAMA-V2:THREAT:21,A05,Stealthy replay,Latency drift with almost no packet loss.,LAMA-V2:THREAT:21,7
+LAMA-V2:THREAT:22,A06,False occupied / unavailable indication,Interlocking cannot set routes (availability loss). Project hypothesis built on the function in [A].,LAMA-V2:THREAT:22,7
+LAMA-V2:THREAT:23,A06,False clear indication,Safety concern if accepted by dependent logic. Project hypothesis.,LAMA-V2:THREAT:23,7
+LAMA-V2:THREAT:24,A06,"Sabotage, unauthorised physical access",Lineside equipment is physically exposed.,LAMA-V2:THREAT:24,7
+LAMA-V2:THREAT:25,A06,Sensor tampering,Attack tree for a generic sensor.,LAMA-V2:THREAT:25,7

@@ -1,0 +1,72 @@
+\chapter{Conclusion and Discussion}
+
+\section{Introduction}
+
+This chapter discusses the results with respect to the objectives and the research question, relates them
+to the literature, states the limitations of the work, and outlines the plan for Senior Project II.
+
+\section{Discussion}
+
+\textbf{Detection (Objective 1).} The Random Forest provided the best balance on both datasets: 97.49\%
+accuracy on the SCADANet attack type with fewer false alarms than the DNN, and 91.90\% accuracy on STSRS.
+Both results are far above the majority baseline, whose macro F1-scores were 0.056 and 0.177. The GRU
+result on STSRS (99.99\%) initially appeared superior, but further checks showed that the gain comes from
+the reading history and that the GRU reacts late at the start of an attack. This finding was important,
+because relying on the overall score alone would have led to a model that misses most attack onsets.
+
+\textbf{Dependency graph (Objective 2).} The final graph contains seven assets and seven edges, and every
+edge and rule has a documented meaning and source. Keeping the IT services without a link to the control
+assets follows the ENISA zoning guidance \cite{enisa2022zoning} and explains why the SCADANet attacks on
+the web server are contained.
+
+\textbf{Workflow (Objective 3).} In the first version of the workflow, no attack could be linked to a
+railway asset, so no impact analysis was possible. The addition of the network layer with channels and
+entry points and the construction of the scenario-specific mapping table solved this problem: all
+1,069,767 detected attacks now have a final, documented decision with no unresolved event, and the analyst
+can always see why an event was linked to an asset or why it stopped.
+
+\textbf{Impact evaluation (Objective 4) and the research question.} Against the published simulation,
+RailShield reached an asset-level F1-score of 0.889, compared with 0.800 for the direct-connection
+baseline. The difference comes from the DoS scenario, in which the baseline marks the interlocking only
+because it is connected to the control centre. This agrees with Wang and Liu \cite{wang2022cyber} and with
+Akbarzadeh and Katsikas \cite{akbarzadeh2023dependency}, who argue that the affected function and the
+operating condition matter, not only the connection. For the two scenarios that could be evaluated, the
+answer to the research question is therefore positive. Both methods, however, marked the RBC in the
+jamming scenario; since the published simulation does not model an RBC, the correctness of this
+prediction cannot be determined.
+
+\section{Limitations}
+
+\begin{itemize}
+  \item \textbf{Data.} SCADANet was recorded in an industrial laboratory and STSRS is a simulation, so the
+        detection results describe these datasets and not live railway traffic. The STSRS test period
+        contains only two trains, and its distance field had to be excluded because it separates the
+        classes almost perfectly.
+  \item \textbf{Mapping and effects.} The STSRS mapping depends on where each attack takes place in the
+        simulation, and the SCADANet mapping is a role analogy; neither proves that a real railway device
+        was attacked. The effects of replay and of the SCADANet attacks are inferred, not measured.
+  \item \textbf{Rules and evaluation.} Every rule has a source, but none has been validated on an
+        operational system, which is why each result lists the conditions to verify. The evaluation uses
+        two scenarios from one study, and replay and Modbus integrity effects have no propagation rule
+        yet.
+  \item \textbf{System.} No backend is included in this semester, so the website displays saved results
+        and cannot analyse a new file. The usability test is to be completed with external participants.
+\end{itemize}
+
+\section{Future Work}
+
+Senior Project II will add a backend server and database so that the same chain can run on newly
+uploaded files; a dedicated simulation of further scenarios, including replay and Modbus attacks, in order
+to obtain more independent observations; propagation rules for integrity effects; an evaluation of the
+detection models on more trains and unseen time periods; and improvements to the interface based on the
+usability results, together with real user accounts.
+
+\section{Conclusion}
+
+Senior Project I delivered RailShield, a prototype that follows a detected attack from the raw record to
+its potential impact on other railway assets, with the evidence for every step. The detection models were
+compared with baselines and deep learning models, every detected attack received a documented decision,
+and the conditional impact analysis matched the published observations better than a direct-connection
+baseline in the two scenarios that could be evaluated. The results are limited to recorded and simulated
+data, and the propagation rules still require operational validation, which is the focus of the next
+semester.
