@@ -1,32 +1,30 @@
-# Web interface update (real results)
+# Website — final version for Senior Project 1
 
-The theme (style.css), data.js and Lama's helper functions are unchanged. Two files were added and index.html was edited.
+Lama's theme (style.css, colours, layout, login, sidebar) is unchanged. No backend: every number comes from
+`prototype/js/results.js`, generated from the outputs of the team notebooks on Kaggle.
 
 ## Files
-- prototype/js/results.js — results snapshot from the team notebooks (Steps 1–7). Regenerate from the Kaggle outputs; do not edit by hand.
-- prototype/js/live.js — draws the pages from these results.
-- prototype/index.html — menu (6 pages), status box, top notice, two script tags.
-
-## Pages (proposal §5.5 and §6)
-| Page | Proposal point |
+| File | Role |
 |---|---|
-| Overview | Detected events, mapped assets, impact requests |
-| Security Events + Incident Analysis | Detected events, attack type, entry point, mapped asset, initial effect, selected dependency subgraph, potentially affected assets, explanation of each path, incident filtering |
-| Railway Assets | Each asset with the attacks that reach it, their channel and entry point, the initial effects and the potential impact |
-| Dependency Map | Graph v3 (A01–A07, E01–E07), meaning and source of every link, propagation rules R01–R10, attack overlay, attack → channel → entry point → asset table |
-| Scenarios & Evaluation | Scenario panel: choose DoS, Jamming or Replay; predicted (RailShield, baseline) vs observed [6]; TP/FP/FN, precision, recall, F1 |
-| Model Results | Detection reported separately: RF, DL and majority baseline, confusion matrices, FPR |
+| js/data.js, js/app.js | Lama's original data and page logic (unchanged) |
+| js/results.js | Results snapshot from the notebooks (do not edit by hand) |
+| js/live.js | Icons, asset A07, link E07, effect rules R01–R10, graph drawing, helpers |
+| js/pages.js | Pages for the end user, dialogs, page guide |
+| js/reports.js | Reports & Archive: View opens a report or saved run with Print / Save as PDF and CSV downloads |
+| ui.css | Layout layer: one size rhythm, chips, attack path, dialog, print view |
 
-Removed from the menu (not in the proposal): Archive, Reports, Communications.
-Not yet connected: file upload (needs the backend).
-
-
-## Update v3 — Reports & Archive, clear icons
-
-- **Reports & Archive (one page, `#/reports`)** — Archive and Reports from the original site are back, merged into one page with two tabs:
-  - **Reports (10):** one report per impact request (RPT-01 … RPT-08), plus the scenario evaluation report (RPT-EVAL, proposal §6) and the detection model report (RPT-DET). Each impact report follows the pipeline: detection → entry point → asset → initial effect → potential impact, with evidence IDs, conditions to verify, the baseline, the subgraph, versions and limitations. Buttons: download JSON, print / save as PDF (prints the report only), show on Dependency Map, open an example event.
-  - **Archive of runs (4):** RUN-01 (Steps 1–4), RUN-02 (SCADANet Step 5), RUN-03 (STSRS Step 5), RUN-04 (Step 7). Each run shows its notebook, output dataset, versions, counts, a fingerprint, and the raw-data SHA-256 where available. Snapshots are read-only and can be downloaded.
-  - The incident page has an **Open report** button. Old `#/archive` links open the archive tab.
-  - All values come from `results.js`; nothing is typed by hand.
-- **Icons:** the old symbols (⛬ ⬡ ▥ …) are missing from some fonts and showed as dots or boxes. They are replaced by one line-icon set (inline SVG in the theme teal): sidebar, top pills, stat cards, card titles, buttons, and one icon per asset (A01 monitor, A02 lock, A03 server, A04 radio mast, A05 train, A06 track, A07 globe).
-- New files: `prototype/js/reports.js`, `prototype/icons.css`. `style.css`, `data.js` and the colours are unchanged.
+## What changed
+- One title per page (no repeated headings). Same layout and wording on every page.
+- Inspect panel removed; each event has one clear Analysis page: summary sentence → attack path with icons
+  (attack → channel → entry point → asset → first effect → possible impact) → details → what to do.
+- How an effect spreads is shown with icons: asset → (effect) → asset, what is affected, and the condition to check.
+- No references or evidence codes on the site; plain words for every status.
+- Railway Assets: compact cards ordered by how much each asset is affected; details open in a dialog.
+- Dependency Map: matches graph v3 in the dependency-graph notebook (7 assets, 7 links, rules R01–R06, R08–R10);
+  attacks chosen by plain names; link list; "How attacks enter" table.
+- Scenarios & Evaluation: purpose line, three scores, one box per scenario; details open in a dialog and Close returns to the page.
+- Model Results: one table per dataset with the reason Random Forest was chosen; details in dialogs.
+- Reports & Archive: View works for every report and saved run; downloads are CSV (no JSON); Print / Save as PDF.
+- Security Events: filters and 15 events per page.
+- Usability: Guide button on every page, Esc / Close / click outside closes dialogs and returns focus,
+  keyboard focus outlines, status always shown with words (not colour only), print view.

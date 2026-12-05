@@ -1,166 +1,127 @@
 // RailShield — Reports & Archive (one page)
-// Reports: one report for each impact-analysis request (asset + initial effect), plus the
-//          scenario evaluation report (proposal §6) and the detection model report.
-// Archive: the saved pipeline runs (Steps 1–7) with their versions, counts and a fingerprint,
-//          so a result can always be traced back to the run that produced it.
-// All values come from results.js (team notebook outputs). Nothing here is typed by hand.
+// Reports: one per attack group, plus the evaluation report and the detection report.
+// Saved runs: the notebook runs that produced every number on this site.
+// "View" opens the report in a dialog with Print / Save as PDF and CSV downloads. No backend.
 
-const VERSIONS = {
-  registry: "Registry v3 (assets A01–A07, channels CH-01–05, entry points EP-01–10)",
-  graph: "Graph v3 (edges E01–E07)",
-  rules: "Rules v3 (R01–R06, R08–R10)",
-  mapping: "Mapping table MT-01–MT-07 (proposal §5.3)"
-};
-
-const MODELS = {
-  SCADANet: "SCADANet_V2 Random Forest cascade (Aryam)",
-  STSRS: "STSRS Random Forest (Raghad)"
-};
-
-const rsView = { tab: "reports", report: null, snapshot: "RUN-01" };
-
-// ---------- report list ----------
+const rsView = { tab: "reports" };
 
 const REPORT_LIST = RS.impact.map((imp, i) => ({
-  id: "RPT-0" + (i + 1),
-  kind: "impact",
-  request: imp.request_id,
-  dataset: imp.dataset,
-  title: assetName(imp.target_asset_id) + " · " + nice(imp.initial_effect),
-  status: imp.impact_status,
-  events: imp.event_count
+  id: "RPT-0" + (i + 1), kind: "impact", request: imp.request_id, dataset: imp.dataset,
+  title: groupName(imp.request_id), status: imp.impact_status, events: imp.event_count
 })).concat([
-  { id: "RPT-EVAL", kind: "evaluation", dataset: "STSRS / [6]", title: "Scenario evaluation: RailShield vs direct-connection baseline", status: "evaluation", events: null },
-  { id: "RPT-DET", kind: "detection", dataset: "Both", title: "Detection models: RF, DNN and majority baseline", status: "detection", events: null }
+  { id: "RPT-EVAL", kind: "evaluation", dataset: "STSRS", title: "Scenario evaluation: RailShield vs the simple method", events: null },
+  { id: "RPT-DET", kind: "detection", dataset: "Both", title: "Detection models and baseline", events: null }
 ]);
-
-rsView.report = REPORT_LIST[0].id;
 
 function reportById(id) { return REPORT_LIST.find(r => r.id === id); }
 function reportForRequest(requestId) { return REPORT_LIST.find(r => r.request === requestId); }
 
-function mappingRowFor(req) {
-  const rows = RS.registry.mapping_table.filter(m => m.dataset === req.dataset && m.asset_id === req.target_asset_id);
-  if (req.dataset === "STSRS") return rows.find(m => req.attack_classes.includes(m.identifier_value)) || rows[0] || {};
-  return rows[0] || {};
+// ---------- CSV ----------
+
+function csvText(rows) {
+  if (!rows.length) return "";
+  const cols = Object.keys(rows[0]);
+  const cell = v => { const s = Array.isArray(v) ? v.join("; ") : String(v === null || v === undefined ? "" : v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+  return [cols.join(",")].concat(rows.map(r => cols.map(c => cell(r[c])).join(","))).join("\n");
+}
+function saveCsv(name, rows) {
+  const blob = new Blob([csvText(rows)], { type: "text/csv" });
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 }
 
-function limitationsFor(req) {
-  const list = [];
-  if (req.attribution_basis === "lab_role_analogy") list.push("SCADANet is a lab testbed: the asset is linked by the victim device role (analogy), not by a real railway device ID.");
-  if (req.attribution_basis === "published_scenario" || req.dataset === "STSRS") list.push("STSRS has no device ID: the asset comes from the attack scenario (mapping table, proposal §5.3).");
-  if (req.effect_evidence_type === "inferred_effect") list.push("The initial effect is inferred from the attack technique (MITRE ATT&CK for ICS), not measured.");
-  list.push("Impacts are potential: each path holds only if its listed conditions are true at the time of the attack.");
-  return list;
+function impactRows(imp) {
+  return {
+    attack_group: groupName(imp.request_id), dataset: imp.dataset, attacked_asset: assetName(imp.target_asset_id),
+    first_effect: effectName(imp.initial_effect), events: imp.event_count, result: (STATUS_TAGS[imp.impact_status] || [0, ""])[1],
+    can_also_affect: imp.potentially_affected_assets.map(assetName), conditions_to_check: imp.conditions_to_verify,
+    simple_method_marks: imp.direct_baseline_assets.map(assetName)
+  };
 }
+const eventRows = list => list.map(e => ({ event: e.id, dataset: e.dataset, detected: attackName(e.predicted), actual: attackName(e.actual),
+  entry_point: ENTRY_NAMES[e.entry] || "", asset: e.asset ? assetName(e.asset) : "", first_effect: e.effect ? effectName(e.effect) : "", result: (STATUS_TAGS[e.effect_status] || [0, ""])[1] }));
 
-// ---------- one report (impact) ----------
+// files that each report or run can download
+const FILES = {
+  impact: r => [[r.id + "-summary.csv", () => [impactRows(impactFor(r.request))]],
+                [r.id + "-example-events.csv", () => eventRows(RS.events.filter(e => e.request === r.request))]],
+  evaluation: () => [["evaluation-by-scenario.csv", () => RS.evaluation_by_scenario], ["evaluation-totals.csv", () => RS.evaluation_totals]],
+  detection: () => [["scadanet-models.csv", () => RS.model_comparison.SCADANet], ["stsrs-models.csv", () => RS.model_comparison.STSRS]]
+};
+
+function fileButtons(list) {
+  return list.map((f, i) => `<button class="btn" data-dl="${i}">${ic("download")} ${esc(f[0])}</button>`).join("");
+}
+let openFiles = [];
+
+// ---------- report bodies ----------
 
 function impactReportBody(r) {
-  const imp = impactFor(r.request);
-  const req = requestFor(r.request);
-  const map = mappingRowFor(req);
-  const entry = RS.registry.entry_points.find(p => p.entry_point_id === map.entry_point_id) || {};
-  const channel = RS.registry.channels.find(c => c.channel_id === map.channel_id) || {};
-  const example = req.example_event_ids.map(id => RS.events.find(e => e.full_id === id)).find(e => e);
-  const affected = imp.potentially_affected_assets.length ? imp.potentially_affected_assets.map(assetName).join(", ") : "None";
-  const baseline = imp.direct_baseline_assets.length ? imp.direct_baseline_assets.map(assetName).join(", ") : "None";
-  const conditions = imp.conditions_to_verify.length ? imp.conditions_to_verify.map(c => `<li>${esc(c)}</li>`).join("") : "<li>None (no path)</li>";
-
+  const imp = impactFor(r.request), req = requestFor(r.request);
+  const map = RS.registry.mapping_table.find(m => m.dataset === req.dataset && m.asset_id === req.target_asset_id
+    && (req.dataset === "SCADANet" || req.attack_classes.includes(m.identifier_value))) || {};
   return `
-    <p class="kicker small">Incident impact report · ${r.id}</p>
-    <h3>${esc(req.attack_classes.join(", "))} on ${assetName(req.target_asset_id)}</h3>
-    <p class="muted small">${esc(r.request)}</p>
-    <div class="note purple">${ic("info")} Potential impact analysis on recorded test data. It does not confirm an operational effect.</div>
-
-    <div class="grid cols-2">
-      <div class="box">${field("1 · Detection", fmt(req.event_count) + " attack events · " + esc(req.attack_classes.join(", ")) + "<br><span class='muted small'>" + MODELS[req.dataset] + (isFinite(Number(req.mean_attack_probability)) && req.mean_attack_probability !== null ? " · mean attack probability " + Number(req.mean_attack_probability).toFixed(3) : "") + "</span>")}</div>
-      <div class="box">${field("2 · Entry point", (map.channel_id || "—") + " " + esc(channel.channel_name || "") + "<br>" + (map.entry_point_id || "—") + " " + esc(entry.entry_type || "") + "<br><span class='muted small'>MITRE ICS: " + esc(entry.mitre_ics_technique || "—") + "</span>")}</div>
-      <div class="box">${field("3 · Asset", assetName(req.target_asset_id) + " (" + req.target_asset_id + ")<br><span class='muted small'>" + (map.mapping_id || "") + " · " + nice(req.attribution_basis) + "</span>")}
-        <div class="tiny">${evidenceList(req.mapping_evidence_ids.join(";"))}</div></div>
-      <div class="box">${field("4 · Initial effect", nice(req.initial_effect) + " · " + statusTag(req.effect_evidence_type === "observed_effect" ? "qualified_observed" : req.effect_evidence_type === "inferred_effect" ? "qualified_inferred" : "potential_only"))}
-        <div class="tiny">${evidenceList(req.effect_evidence_ids.join(";"))}</div></div>
+    <div class="note purple">${ic("info")} Possible impact worked out from recorded test data. It is not confirmed damage.</div>
+    <div class="mt">${flow([
+      { icon: "scan", label: "Detected", value: fmt(req.event_count) + " events · " + esc(req.attack_classes.map(attackName).join(", ")) },
+      { icon: "entry", label: "Entry point", value: esc(ENTRY_NAMES[map.entry_point_id] || "—") },
+      { icon: ASSET_ICONS[req.target_asset_id], label: "Asset", value: esc(assetName(req.target_asset_id)) },
+      { icon: (EFFECTS[req.initial_effect] || [0, "impact"])[1], label: "First effect", value: esc(effectName(req.initial_effect)) },
+      { icon: "network", label: "Result", value: (STATUS_TAGS[imp.impact_status] || [0, ""])[1], state: imp.impact_status === "potential_impact" ? "alert" : "" }
+    ])}</div>
+    <div class="grid cols-2 mt align-start">
+      <div>
+        ${field("Effect type", statusTag(req.effect_evidence_type === "observed_effect" ? "qualified_observed" : "qualified_inferred"))}
+        <p class="small">${esc(impactSentence(imp))}</p>
+        ${spreadRows(imp)}
+        ${field("A simple method would mark", assetChips(imp.direct_baseline_assets))}
+        <h3 class="mt">${ic("flag")} What to do</h3>${stepsList(NEXT_STEPS[imp.impact_status] || [])}
+      </div>
+      <div class="graph-mini">${drawGraph({ target: imp.target_asset_id, affected: imp.potentially_affected_assets, baseline: imp.direct_baseline_assets, redEdges: pathEdges(imp), clickable: false })}${LEGEND}</div>
     </div>
-
-    <div class="field mt"><div class="label">5 · Potential impact</div>
-      <div>${statusTag(imp.impact_status)} · Potentially affected: <strong>${affected}</strong></div>
-      <ul class="small">${explainPaths(imp)}</ul>
-      <div class="label">Conditions to verify</div><ul class="small">${conditions}</ul>
-      <p class="small muted">Direct-connection baseline would flag: ${baseline}</p>
-      ${imp.rule_evidence_ids.length ? `<div class="tiny">Rule evidence: ${evidenceList(imp.rule_evidence_ids.join(";"))}</div>` : ""}
-    </div>
-
-    <div class="box">${drawGraph({ target: req.target_asset_id, affected: imp.potentially_affected_assets, baseline: imp.direct_baseline_assets, redEdges: pathEdges(imp), clickable: false })}${LEGEND}</div>
-
-    ${field("Versions", VERSIONS.registry + " · " + VERSIONS.graph + " · " + VERSIONS.rules + " · " + VERSIONS.mapping)}
-    <div class="field"><div class="label">Limitations</div><ul class="small">${limitationsFor(req).map(x => `<li>${x}</li>`).join("")}</ul></div>
-
-    <div class="no-print">
-      <button class="btn primary" data-rs-export="json">${ic("download")} Download report (JSON)</button>
-      <button class="btn outline" data-rs-export="print">${ic("printer")} Print / save as PDF</button>
-      <button class="btn" data-rs-overlay="${esc(r.request)}">${ic("network")} Show on Dependency Map</button>
-      ${example ? `<button class="btn" data-go="#/events/${esc(example.id)}">${ic("scan")} Example event</button>` : ""}
-    </div>`;
+    <h3 class="mt">${ic("info")} Limits of this report</h3>
+    <ul class="small">
+      ${req.dataset === "SCADANet" ? "<li>SCADANet is an industrial lab: the asset is the railway asset with the same role as the attacked lab device.</li>" : "<li>STSRS is a simulation: the asset comes from where this attack happens in the simulation.</li>"}
+      ${req.effect_evidence_type === "observed_effect" ? "" : "<li>The first effect is expected from how the attack works; it was not measured.</li>"}
+      <li>Each possible impact holds only if its conditions are true at the time of the attack.</li></ul>`;
 }
 
-// ---------- evaluation report ----------
-
-function evaluationReportBody(r) {
-  const rows = RS.evaluation_by_scenario.map(x => `<tr><td>${esc(x.scenario)}</td><td>${esc(x.method)}</td><td>${esc(x.view)}</td>
-    <td>${esc(x.predicted || "—")}</td><td>${esc(x.observed || "—")}</td><td>${x.TP}/${x.FP}/${x.FN}</td><td>${Number(x.f1).toFixed(3)}</td></tr>`).join("");
-  const totals = RS.evaluation_totals.map(x => `<tr><td>${esc(x.method)}</td><td>${esc(x.view)}</td><td>${x.TP}/${x.FP}/${x.FN}</td>
-    <td>${Number(x.precision).toFixed(3)}</td><td>${Number(x.recall).toFixed(3)}</td><td><strong>${Number(x.f1).toFixed(3)}</strong></td></tr>`).join("");
+function evaluationReportBody() {
+  const tot = RS.evaluation_totals.filter(x => x.view === "all assets").map(x => `<tr><td>${x.method.indexOf("RailShield") === 0 ? "RailShield" : "Simple method"}</td><td>${x.TP}</td><td>${x.FP}</td><td>${x.FN}</td><td><strong>${Number(x.f1).toFixed(3)}</strong></td></tr>`).join("");
+  const rows = RS.evaluation_by_scenario.filter(x => x.view === "all assets").map(x => `<tr><td>${esc(x.scenario)}</td><td>${x.method.indexOf("RailShield") === 0 ? "RailShield" : "Simple method"}</td>
+    <td>${esc(String(x.predicted).split(";").map(assetName).join(", "))}</td><td>${esc(String(x.observed).split(";").map(assetName).join(", "))}</td><td>${Number(x.f1).toFixed(3)}</td></tr>`).join("");
   return `
-    <p class="kicker small">Evaluation report · ${r.id}</p>
-    <h3>${r.title}</h3>
-    <div class="note purple">${ic("info")} Reference = assets observed affected in the published simulation [6] (Abukeshek et al. 2026). No RailShield rule was built from [6], so the comparison is not circular (proposal §5.4).</div>
-    <div class="field"><div class="label">Totals (asset level, proposal §6)</div>
-      <table><tr><th>Method</th><th>View</th><th>TP/FP/FN</th><th>Precision</th><th>Recall</th><th>F1</th></tr>${totals}</table></div>
-    <div class="field mt"><div class="label">By scenario</div>
-      <table><tr><th>Scenario</th><th>Method</th><th>View</th><th>Predicted</th><th>Observed</th><th>TP/FP/FN</th><th>F1</th></tr>${rows}</table></div>
-    ${field("Graph traceability", "7 of 7 edges have a documented meaning and source")}
-    <div class="field"><div class="label">Limitations</div><ul class="small">
-      <li>Only DoS and Jamming have published observations; Replay is shown for demonstration only.</li>
-      <li>The reference has few assets, so the scores describe these scenarios, not railway systems in general.</li></ul></div>
-    <div class="no-print">
-      <button class="btn primary" data-rs-export="json">${ic("download")} Download report (JSON)</button>
-      <button class="btn outline" data-rs-export="print">${ic("printer")} Print / save as PDF</button>
-      <button class="btn" data-go="#/evaluation">${ic("target")} Open scenario panel</button>
-    </div>`;
+    <p>RailShield's predicted affected assets are compared with the assets an independent published simulation observed as affected, and with a simple method that marks every directly connected asset.</p>
+    <h3 class="mt">Overall (all assets)</h3>
+    <div class="table-wrap"><table><tr><th>Method</th><th>Correct</th><th>Extra</th><th>Missed</th><th>F1</th></tr>${tot}</table></div>
+    <h3 class="mt">By scenario</h3>
+    <div class="table-wrap"><table><tr><th>Scenario</th><th>Method</th><th>Predicted</th><th>Observed</th><th>F1</th></tr>${rows}</table></div>
+    <p class="small mt">On the assets that exist in the simulation only, both methods score 1.000. Message replay has no published measurement, so it is not scored.</p>`;
 }
 
-// ---------- detection report ----------
-
-function detectionReportBody(r) {
-  const table = ds => (RS.model_comparison[ds] || []).map(m => `<tr><td>${ds}</td><td>${esc(m.model)}</td><td>${esc(m.task || "multi-class")}</td>
-    <td>${pct(m.accuracy)}</td><td>${m.macro_f1 != null ? Number(m.macro_f1).toFixed(4) : "—"}</td><td>${m.fpr != null ? pct(m.fpr) : "—"}</td></tr>`).join("");
-  const sc = RS.detection.SCADANet, st = RS.detection.STSRS;
+function detectionReportBody() {
+  const t = (ds, rows) => rows.map(m => `<tr><td>${ds}</td><td>${esc(m.model)}</td><td>${m.task ? (m.task === "binary" ? "Attack or normal" : "Attack type") : esc(m.input)}</td><td>${pct(m.accuracy)}</td><td>${Number(m.macro_f1).toFixed(4)}</td></tr>`).join("");
   return `
-    <p class="kicker small">Detection report · ${r.id}</p>
-    <h3>${r.title}</h3>
-    <div class="note purple">${ic("info")} Detection is reported separately from impact analysis (proposal §6). Test rows were never used for training or tuning.</div>
-    <div class="grid cols-2">
-      <div class="box">${field("SCADANet test rows", fmt(sc.test_rows))}${field("RF cascade accuracy", pct(sc.cascade.accuracy))}${field("Binary false-positive rate", pct(sc.binary.false_positive_rate))}</div>
-      <div class="box">${field("STSRS test rows", fmt(st.test_rows))}${field("RF accuracy", pct(st.accuracy))}${field("Macro F1", Number(st.macro_f1).toFixed(4))}</div>
-    </div>
-    <div class="field mt"><div class="label">Model comparison (with majority baseline)</div>
-      <table><tr><th>Dataset</th><th>Model</th><th>Task</th><th>Accuracy</th><th>Macro F1</th><th>FPR</th></tr>${table("SCADANet")}${table("STSRS")}</table></div>
-    <div class="no-print">
-      <button class="btn primary" data-rs-export="json">${ic("download")} Download report (JSON)</button>
-      <button class="btn outline" data-rs-export="print">${ic("printer")} Print / save as PDF</button>
-      <button class="btn" data-go="#/models">${ic("chart")} Open Model Results</button>
-    </div>`;
+    <p>Each model was tested once on test data it never saw, next to a baseline that always guesses the most common class.</p>
+    <div class="table-wrap"><table><tr><th>Dataset</th><th>Model</th><th>Task / input</th><th>Accuracy</th><th>Macro F1</th></tr>
+      ${t("SCADANet", RS.model_comparison.SCADANet)}${t("STSRS", RS.model_comparison.STSRS)}</table></div>
+    <p class="small mt">Random Forest is used in RailShield for both datasets: best score with fewer false alarms on SCADANet, and alarms from the first reading on STSRS.</p>`;
 }
 
-function reportData(r) {
-  if (r.kind === "impact") return { report: r.id, request: requestFor(r.request), impact: impactFor(r.request), versions: VERSIONS };
-  if (r.kind === "evaluation") return { report: r.id, by_scenario: RS.evaluation_by_scenario, totals: RS.evaluation_totals, reference: RS.evaluation_reference };
-  return { report: r.id, detection: RS.detection, model_comparison: RS.model_comparison };
+function openReport(id) {
+  const r = reportById(id);
+  const body = r.kind === "impact" ? impactReportBody(r) : r.kind === "evaluation" ? evaluationReportBody() : detectionReportBody();
+  openFiles = FILES[r.kind](r);
+  const foot = `<button class="btn primary" data-print-dialog>${ic("printer")} Print / Save as PDF</button>${fileButtons(openFiles)}
+    ${r.request ? `<button class="btn" data-map-request="${esc(r.request)}">${ic("network")} Show on map</button>` : ""}`;
+  openDialog("Report · " + r.id, esc(r.title), body, foot);
 }
 
-// ---------- archive (saved runs) ----------
+// ---------- saved runs ----------
 
-// FNV-1a: a short fingerprint, so a changed result is easy to notice
 function fingerprint(obj) {
   const text = JSON.stringify(obj);
   let h = 0x811c9dc5;
@@ -168,153 +129,88 @@ function fingerprint(obj) {
   return ("0000000" + (h >>> 0).toString(16)).slice(-8);
 }
 
+const countRows = (name) => {
+  const s = RS.summary[name];
+  return [{ item: "records", value: s.events }, { item: "attacks", value: s.attacks }]
+    .concat(Object.entries(s.mapping).map(([k, v]) => ({ item: "link: " + (STATUS_TAGS[k] || [0, k])[1], value: v })))
+    .concat(Object.entries(s.effect).map(([k, v]) => ({ item: "first effect: " + (STATUS_TAGS[k] || [0, k])[1], value: v })));
+};
+
 const SNAPSHOTS = [
-  {
-    id: "RUN-01", step: "Steps 1–4", owner: "Ruba", title: "Evidence register, asset registry and network layer",
-    notebook: "railshield-evidence-registry-network-layer.ipynb", output: "Kaggle dataset: railshield-registry-v3",
-    versions: [VERSIONS.registry, VERSIONS.mapping],
-    counts: [["Assets", ASSETS.length], ["Channels", RS.registry.channels.length], ["Interfaces", RS.registry.interfaces.length],
-             ["Entry points", RS.registry.entry_points.length], ["Mapping rows", RS.registry.mapping_table.length],
-             ["Evidence rows", RS.evidence.length + RS.registry.network_evidence.length]],
-    data: () => RS.registry
-  },
-  {
-    id: "RUN-02", step: "Step 5", owner: "Aryam (model) · Ruba (mapping)", title: "SCADANet detection and event-to-asset mapping",
-    notebook: "railshield-scada-event-to-asset-mapping.ipynb", output: "Kaggle dataset: railshield-scada-events",
-    versions: [MODELS.SCADANet, VERSIONS.mapping],
-    counts: [["Test rows", fmt(RS.summary.SCADANet.events)], ["Detected attacks", fmt(RS.summary.SCADANet.attacks)],
-             ["Mapped", fmt(RS.summary.SCADANet.mapping.mapped)], ["Outside the lab", fmt(RS.summary.SCADANet.mapping.out_of_scope || 0)],
-             ["Unresolved", fmt(RS.summary.SCADANet.mapping.unresolved || 0)], ["Cascade accuracy", pct(RS.detection.SCADANet.cascade.accuracy)]],
-    data: () => ({ summary: RS.summary.SCADANet, detection: RS.detection.SCADANet })
-  },
-  {
-    id: "RUN-03", step: "Step 5", owner: "Raghad (model) · Ruba (mapping)", title: "STSRS detection and event-to-asset mapping",
-    notebook: "railshield-stsrs-event-to-asset-mapping.ipynb", output: "Kaggle dataset: railshield-stsrs-events",
-    versions: [MODELS.STSRS, VERSIONS.mapping],
-    counts: [["Test rows", fmt(RS.summary.STSRS.events)], ["Detected attacks", fmt(RS.summary.STSRS.attacks)],
-             ["Mapped", fmt(RS.summary.STSRS.mapping.mapped)], ["Unresolved", fmt(RS.summary.STSRS.mapping.unresolved || 0)],
-             ["Attack episodes", fmt(RS.summary.STSRS.episodes)], ["Accuracy", pct(RS.detection.STSRS.accuracy)]],
-    extra: RS.detection.STSRS.raw_sha256 ? "Raw data SHA-256: " + RS.detection.STSRS.raw_sha256 : "",
-    data: () => ({ summary: RS.summary.STSRS, detection: RS.detection.STSRS })
-  },
-  {
-    id: "RUN-04", step: "Step 7", owner: "Ahd", title: "Dependency graph v3, impact analysis and evaluation",
-    notebook: "RailShield_Dependency_Graph_Strict.ipynb", output: "Kaggle dataset: railshield-impact-results (impact_results_v3.json, impact_evaluation_*.csv)",
-    versions: [VERSIONS.graph, VERSIONS.rules],
-    counts: [["Impact requests", RS.impact.length], ["Events covered", fmt(RS.impact.reduce((n, x) => n + x.event_count, 0))],
-             ["Potential impact", RS.impact.filter(x => x.impact_status === "potential_impact").length],
-             ["Contained", RS.impact.filter(x => x.impact_status === "contained").length],
-             ["No supported propagation", RS.impact.filter(x => x.impact_status === "no_supported_propagation").length],
-             ["F1 (all assets)", Number((RS.evaluation_totals.find(x => x.method.indexOf("RailShield") === 0 && x.view === "all assets") || {}).f1 || 0).toFixed(3)]],
-    data: () => ({ impact: RS.impact, by_scenario: RS.evaluation_by_scenario, totals: RS.evaluation_totals })
-  }
+  { id: "RUN-01", owner: "Ruba", title: "Asset register and network layer", notebook: "evidence-review-asset-registry",
+    counts: [["Assets", ASSETS.length], ["Channels", RS.registry.channels.length], ["Entry points", RS.registry.entry_points.length], ["Mapping rows", RS.registry.mapping_table.length]],
+    files: [["assets.csv", () => ASSETS.map(a => ({ id: a.id, name: a.name, role: a.tag, what_it_does: a.summary }))],
+            ["channels.csv", () => RS.registry.channels.map(c => ({ channel: c.channel_id, name: c.channel_name, transport: c.transport }))],
+            ["entry-points.csv", () => RS.registry.entry_points.map(p => ({ entry_point: p.entry_point_id, name: p.entry_type }))],
+            ["mapping-table.csv", () => RS.registry.mapping_table.map(m => ({ dataset: m.dataset, identifier: m.identifier_value, channel: m.channel_id, entry_point: m.entry_point_id, asset: m.asset_id, status: m.mapping_status }))]],
+    data: () => RS.registry },
+  { id: "RUN-02", owner: "Aryam (model) · Ruba (mapping)", title: "SCADANet detection and asset mapping", notebook: "railshield-scadanet-detection-model → event-to-asset-mapping-scada",
+    counts: [["Records", fmt(RS.summary.SCADANet.events)], ["Attacks", fmt(RS.summary.SCADANet.attacks)], ["Linked", fmt(RS.summary.SCADANet.mapping.mapped)], ["Outside the network", fmt(RS.summary.SCADANet.mapping.out_of_scope || 0)]],
+    files: [["scadanet-counts.csv", () => countRows("SCADANet")], ["scadanet-example-events.csv", () => eventRows(RS.events.filter(e => e.dataset === "SCADANet"))]],
+    data: () => ({ s: RS.summary.SCADANet, d: RS.detection.SCADANet }) },
+  { id: "RUN-03", owner: "Raghad (model) · Ruba (mapping)", title: "STSRS detection and asset mapping", notebook: "railshield-stsrs-detection-model → stsrs-event-to-asset-mapping",
+    counts: [["Records", fmt(RS.summary.STSRS.events)], ["Attacks", fmt(RS.summary.STSRS.attacks)], ["Linked", fmt(RS.summary.STSRS.mapping.mapped)], ["Attack periods", fmt(RS.summary.STSRS.episodes)]],
+    files: [["stsrs-counts.csv", () => countRows("STSRS")], ["stsrs-example-events.csv", () => eventRows(RS.events.filter(e => e.dataset === "STSRS"))],
+            ["stsrs-longest-attack-periods.csv", () => RS.top_episodes.map(p => ({ period: p.episode_id, train: p.train_id, start: p.start, end: p.end, records: p.records, attack: p.main_attack }))]],
+    data: () => ({ s: RS.summary.STSRS, d: RS.detection.STSRS }) },
+  { id: "RUN-04", owner: "Ahd", title: "Dependency graph, impact analysis and evaluation", notebook: "dependency-graph",
+    counts: [["Attack groups", RS.impact.length], ["Can affect other assets", RS.impact.filter(x => x.impact_status === "potential_impact").length],
+             ["Links", EDGES.length], ["F1 (all assets)", Number(RS.evaluation_totals.find(x => x.method.indexOf("RailShield") === 0 && x.view === "all assets").f1).toFixed(3)]],
+    files: [["impact-results.csv", () => RS.impact.map(impactRows)], ["evaluation-by-scenario.csv", () => RS.evaluation_by_scenario], ["evaluation-totals.csv", () => RS.evaluation_totals]],
+    data: () => ({ i: RS.impact, e: RS.evaluation_totals }) }
 ];
 
-function snapshotBody(s) {
-  return `
-    <p class="kicker small">Saved run · ${s.id} · read-only</p>
-    <h3>${s.title}</h3>
-    ${field("Pipeline step", s.step + " · " + s.owner)}
+function openRun(id) {
+  const s = SNAPSHOTS.find(x => x.id === id);
+  openFiles = s.files;
+  const body = `
+    <div class="grid cols-4">${s.counts.map(c => `<div class="box">${field(c[0], `<strong>${c[1]}</strong>`)}</div>`).join("")}</div>
+    ${field("Made by", esc(s.owner))}
     ${field("Notebook", esc(s.notebook))}
-    ${field("Output", esc(s.output))}
-    ${field("Versions", s.versions.join("<br>"))}
-    <div class="grid cols-3 mt">${s.counts.map(c => `<div class="box">${field(c[0], c[1])}</div>`).join("")}</div>
-    ${field("Fingerprint", `<code>${fingerprint(s.data())}</code> <span class="muted small">— changes if any stored result changes</span>`)}
-    ${s.extra ? `<p class="tiny muted" style="word-break:break-all">${esc(s.extra)}</p>` : ""}
-    <div class="note">${ic("lock")} Saved results are not edited. A new run creates a new snapshot; the old one stays for comparison.</div>
-    <button class="btn primary" data-rs-export="snapshot">${ic("download")} Download snapshot (JSON)</button>`;
+    ${field("Fingerprint", `<code>${fingerprint(s.data())}</code> <span class="tiny muted">changes if any saved number changes</span>`)}
+    <div class="note">${ic("lock")} Saved runs are read-only. A new run is saved next to the old one, so results can be compared.</div>
+    <h3 class="mt">${ic("download")} Files of this run</h3>
+    <div class="btn-row">${fileButtons(openFiles)}</div>`;
+  openDialog("Saved run · " + s.id, esc(s.title), body, `<button class="btn primary" data-print-dialog>${ic("printer")} Print / Save as PDF</button>`);
 }
 
 // ---------- the page ----------
 
 pages.reports = function () {
-  setTitle("Reports & Archive", "Readable reports for each analysis, and the saved runs that produced them");
-
-  const tabs = `<div class="no-print" style="display:flex;gap:8px;margin-bottom:14px">
-    <button class="btn ${rsView.tab === "reports" ? "primary" : ""}" data-rs-tab="reports">${ic("report")} Reports (${REPORT_LIST.length})</button>
-    <button class="btn ${rsView.tab === "archive" ? "primary" : ""}" data-rs-tab="archive">${ic("archive")} Archive of runs (${SNAPSHOTS.length})</button>
-  </div>`;
+  setTitle("Reports & Archive", "Printable reports, and the saved runs behind every number");
+  const tabs = `<div class="tabs" role="tablist">
+    <button class="tab ${rsView.tab === "reports" ? "active" : ""}" role="tab" aria-selected="${rsView.tab === "reports"}" data-rs-tab="reports">${ic("report")} Reports (${REPORT_LIST.length})</button>
+    <button class="tab ${rsView.tab === "archive" ? "active" : ""}" role="tab" aria-selected="${rsView.tab === "archive"}" data-rs-tab="archive">${ic("archive")} Saved runs (${SNAPSHOTS.length})</button></div>`;
 
   if (rsView.tab === "archive") {
-    const s = SNAPSHOTS.find(x => x.id === rsView.snapshot);
-    const list = SNAPSHOTS.map(x => `<div class="card ${x.id === s.id ? "selected" : ""}" style="margin-bottom:12px">
-      <div class="page-head" style="margin:0"><h3>${ic("archive")} ${x.id} · ${x.title}</h3><span class="tag teal">${x.step}</span></div>
-      <p class="tiny muted">${esc(x.owner)} · ${esc(x.notebook)}</p>
-      <button class="btn small outline mt" data-rs-snapshot="${x.id}">Inspect run →</button>
-    </div>`).join("");
-    return `
-      <div class="page-head">
-        <div><h2>Reports & Archive</h2><p class="muted small">Each saved run keeps its versions and counts, so any number on this site can be traced to the notebook that made it.</p></div>
-        <span class="pill">${SNAPSHOTS.length} saved runs</span>
-      </div>
-      ${tabs}
-      <div class="split"><div>${list}</div><div class="card" id="rs-report-body">${snapshotBody(s)}</div></div>`;
+    return tabs + `<div class="grid cols-2">${SNAPSHOTS.map(x => `<div class="card run-card">
+      <div class="card-head"><h3>${ic("archive")} ${x.id} · ${esc(x.title)}</h3></div>
+      <p class="tiny muted">${esc(x.owner)}</p>
+      <div class="mini-stats">${x.counts.map(c => `<div><span class="tiny muted">${c[0]}</span><strong>${c[1]}</strong></div>`).join("")}</div>
+      <button class="btn small primary" data-open-run="${x.id}">View & download</button></div>`).join("")}</div>`;
   }
 
-  const r = reportById(rsView.report);
-  const rows = REPORT_LIST.map(x => `<tr class="${x.id === r.id ? "selected" : ""}">
-    <td>${x.id}</td><td>${esc(x.dataset)}</td><td>${x.title}</td>
-    <td>${x.kind === "impact" ? statusTag(x.status) : '<span class="tag grey">' + x.kind + '</span>'}</td>
-    <td>${x.events != null ? fmt(x.events) : "—"}</td>
-    <td><button class="btn small outline" data-rs-report-id="${x.id}">View</button></td></tr>`).join("");
-  const body = r.kind === "impact" ? impactReportBody(r) : r.kind === "evaluation" ? evaluationReportBody(r) : detectionReportBody(r);
-
-  return `
-    <div class="page-head">
-      <div><h2>Reports & Archive</h2><p class="muted small">Each report follows the pipeline: detection → entry point → asset → initial effect → potential impact, with evidence and limitations.</p></div>
-      <span class="pill">${REPORT_LIST.length} reports from real results</span>
-    </div>
-    ${tabs}
-    <div class="split">
-      <div class="card no-print">
-        <h3>${ic("report")} Available reports</h3>
-        <table><tr><th>Report</th><th>Dataset</th><th>Subject</th><th>Status</th><th>Events</th><th></th></tr>${rows}</table>
-        <p class="tiny muted mt">One report per asset and initial effect (impact request), plus the evaluation and detection reports.</p>
-      </div>
-      <div class="card" id="rs-report-body">${body}</div>
-    </div>`;
+  const rows = REPORT_LIST.map(x => `<tr>
+    <td>${x.id}</td><td><strong>${esc(x.title)}</strong><div class="tiny muted">${esc(x.dataset)}</div></td>
+    <td>${x.kind === "impact" ? statusTag(x.status) : '<span class="tag grey">' + (x.kind === "evaluation" ? "Evaluation" : "Detection") + "</span>"}</td>
+    <td class="num-cell">${x.events != null ? fmt(x.events) : "—"}</td>
+    <td class="actions"><button class="btn small primary" data-open-report="${x.id}">View</button></td></tr>`).join("");
+  return tabs + `<div class="card"><div class="table-wrap"><table>
+      <tr><th>Report</th><th>Subject</th><th>Result</th><th>Events</th><th></th></tr>${rows}</table></div>
+    <p class="tiny muted mt">One report per attack group, plus the evaluation and detection reports. View opens the report with Print and CSV download.</p></div>`;
 };
 
-// old links to #/archive open the archive tab
 pages.archive = function () { rsView.tab = "archive"; location.replace("#/reports"); return ""; };
 
-// ---------- clicks (called from live.js) ----------
-
-function saveJson(name, data) {
-  const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
-  const link = document.createElement("a");
-  link.href = URL.createObjectURL(blob);
-  link.download = name;
-  link.click();
-  setTimeout(function () { URL.revokeObjectURL(link.href); }, 1000);
-}
-
-function handleReportClick(el) {
-  if (el.dataset.rsTab) { rsView.tab = el.dataset.rsTab; showPage(); return true; }
-  if (el.dataset.rsSnapshot) { rsView.snapshot = el.dataset.rsSnapshot; showPage(); return true; }
-  if (el.dataset.rsReport) {
-    const r = reportForRequest(el.dataset.rsReport);
-    if (r) { rsView.tab = "reports"; rsView.report = r.id; location.hash = "#/reports"; showPage(); }
-    return true;
-  }
-  if (el.dataset.rsExport === "print") { window.print(); return true; }
-  if (el.dataset.rsExport === "json") {
-    const r = reportById(rsView.report);
-    saveJson(r.id + "-report.json", Object.assign({ note: "RailShield report (snapshot). Impacts are potential, not confirmed." }, reportData(r)));
-    return true;
-  }
-  if (el.dataset.rsExport === "snapshot") {
-    const s = SNAPSHOTS.find(x => x.id === rsView.snapshot);
-    saveJson(s.id + "-snapshot.json", { snapshot: s.id, title: s.title, notebook: s.notebook, versions: s.versions, fingerprint: fingerprint(s.data()), data: s.data() });
-    return true;
-  }
-  return false;
-}
-
-// the "View" buttons in the report table
-content.addEventListener("click", function (e) {
-  const el = e.target.closest("[data-rs-report-id]");
+document.addEventListener("click", function (e) {
+  const el = e.target.closest("[data-rs-tab], [data-open-report], [data-open-run], [data-dl]");
   if (!el) return;
-  rsView.report = el.dataset.rsReportId;
-  showPage();
+  if (el.dataset.rsTab) { rsView.tab = el.dataset.rsTab; showPage(); return; }
+  if (el.dataset.openReport) {
+    const r = reportById(el.dataset.openReport) || reportForRequest(el.dataset.openReport);
+    if (r) openReport(r.id);
+    return;
+  }
+  if (el.dataset.openRun) { openRun(el.dataset.openRun); return; }
+  if (el.dataset.dl !== undefined) { const f = openFiles[Number(el.dataset.dl)]; if (f) saveCsv(f[0], f[1]()); }
 });

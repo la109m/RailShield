@@ -4,7 +4,7 @@ Railway cybersecurity impact analysis — Graduation Project I (Group 10).
 
 RailShield links detected security events to modeled railway assets and explains their possible impact through documented dependencies. This repository holds the clickable website prototype and the asset research files.
 
-> **Research prototype.** Not connected to live railway operations. Events, archive items and reports in the prototype are clearly labelled demo fixtures until the backend is connected.
+> **Analysis prototype (Senior Project 1).** Not connected to live railway operations. All results come from the team's notebook runs on the SCADANet and STSRS test data. Uploading new files needs the server planned for Senior Project 2.
 
 ## Repository structure
 
@@ -15,8 +15,12 @@ RailShield/
 │   ├── index.html
 │   ├── style.css
 │   └── js/
-│       ├── data.js         assets, dependency edges and demo fixtures
-│       └── app.js          page logic and interactions
+│       ├── data.js         assets and dependency edges (Lama)
+│       ├── app.js          page switching, login, popups (Lama)
+│       ├── results.js      results snapshot from the team notebooks
+│       ├── live.js         icons, graph v3, rules, helpers
+│       ├── pages.js        pages, dialogs and page guide
+│       └── reports.js      reports & saved runs (print, CSV)
 ├── research/               asset knowledge base (CSV / JSON / Markdown)
 └── screenshots/            screenshots of each prototype page
 ```

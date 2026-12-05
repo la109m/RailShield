@@ -17,14 +17,3 @@ h2 .ic { color: var(--teal); }
 .btn .ic { width: 15px; height: 15px; vertical-align: -0.18em; }
 tr.selected td { background: rgba(45,192,184,0.08); }
 
-/* print / save as PDF: only the open report */
-@media print {
-  body { background: #fff !important; }
-  body * { visibility: hidden; }
-  #rs-report-body, #rs-report-body * { visibility: visible; color: #111 !important; }
-  #rs-report-body { position: absolute; left: 0; top: 0; width: 100%; border: none; background: #fff !important; }
-  #rs-report-body .box, #rs-report-body .note { background: #fff !important; border-color: #999 !important; }
-  #rs-report-body .no-print { display: none; }
-  #rs-report-body svg:not(.ic) { max-width: 560px; display: block; margin: 0 auto; }
-  #rs-report-body svg:not(.ic) text { color: #fff !important; }
-}
