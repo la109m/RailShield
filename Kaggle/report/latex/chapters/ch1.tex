@@ -100,38 +100,36 @@ Final presentation and demonstration & 8--10 December 2026 & Demo and presentati
 
 \begin{figure}[!htbp]
 \centering
-\includegraphics[width=\linewidth]{gantt.pdf}
-\caption{RailShield project plan (Gantt chart), 23 August--10 December 2026. Dark bars are phases, blue bars are tasks with their assigned members, orange diamonds are milestones, arrows are finish-to-start dependencies and grey columns are weekends}
+\includegraphics[width=\linewidth]{gantt.png}
+\caption{RailShield project plan (Gantt chart), 23 August--10 December 2026. Dark bars are phases, blue bars are tasks, orange diamonds are milestones and arrows are dependencies; the resources column shows the members assigned to each task}
 \label{fig:gantt}
 \end{figure}
 
-Until the proposal, the research, design and writing tasks were shared by all five members. From the
-implementation phase onward, each member led one component so that the components could be developed in
-parallel (Table~\ref{tab:roles}).
+From the implementation phase onward, each member led one main component so that the components could be
+developed in parallel (Table~\ref{tab:roles}). All other work, including the research, the proposal, the
+use case model, the testing and evaluation, and this report, was carried out by the whole team.
 
 \begin{table}[H]
 \centering
-\caption{Team roles from the implementation phase onward}
+\caption{Main component led by each member}
 \label{tab:roles}
 \small
 \begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}p{3.2cm}L}
 \toprule
-Member & Lead responsibility \\
+Member & Main component \\
 \midrule
-Aryam Alzahrani & Dataset audit and preprocessing; SCADANet detection models \\
-Raghad Alzubaidi & STSRS detection models, temporal data split and prediction outputs \\
-Ahad Alasmari & Dependency graph, propagation rules and conditional impact engine \\
+Aryam Alzahrani & SCADANet detection models \\
+Raghad Alzubaidi & STSRS detection models \\
 Ruba Aljuhani & Evidence registry and network layer, event-to-asset mapping, integration and end-to-end testing \\
-Lama Alharthy & Asset register and attack-to-asset matrix; use case and Gantt chart figures; website \\
+Ahad Alasmari & Dependency graph and conditional impact engine \\
+Lama Alharthy & Website, asset register and system figures \\
 \bottomrule
 \end{tabularx}
 \end{table}
 
-Progress was reviewed in regular meetings with the supervisor, in which completed tasks were recorded and
-the plan was updated. Following the supervisor's request that the mapping evidence, the dependency rules
-and the models be validated before integration, a network layer with entry points was added and both
-detection models were reviewed within the integration, testing and evaluation phase, so the milestones of
-the plan were kept.
+Progress was reviewed in regular supervision meetings, in which completed tasks were recorded, new tasks
+were agreed and the plan was updated when needed. The feedback received in these meetings was
+incorporated within the planned phases.
 
 \section{Conclusion}
 

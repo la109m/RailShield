@@ -435,9 +435,13 @@ imbalanced data such as SCADANet.
 For SCADANet, a two-stage Random Forest cascade was used: the first model decides whether a flow is an
 attack, and the second assigns the attack type. Candidate settings were compared on validation data, and
 the selected model uses 100 trees with balanced class weights. The decision threshold of the first stage
-(0.45) was chosen on validation data; in 200 bootstrap resamples of the validation set it was the best
-threshold in 84\% of the cases, with a validation F1-score between 0.870 and 0.881
-\cite{efron1993bootstrap}. A deep neural network (DNN) was trained for comparison, with three layer sizes
+was selected on validation data, following the practice of tuning the threshold to maximise the
+F1-score rather than using the default value of 0.5 \cite{lipton2014optimal}: seventeen thresholds
+between 0.10 and 0.90 were tested, and 0.45 gave the highest macro F1-score of the full cascade. Its
+stability was checked with 200 bootstrap resamples of the validation set \cite{efron1993bootstrap}, in
+which 0.45 was the best threshold in 84\% of the cases and the macro F1-score of all thresholds stayed
+between 0.870 and 0.881. The same procedure was used for the DNN comparison model. The STSRS models
+are multi-class and assign the class with the highest predicted probability. A deep neural network (DNN) was trained for comparison, with three layer sizes
 tested on validation.
 Figure~\ref{fig:cascade} illustrates the two-stage classification.
 
@@ -785,7 +789,7 @@ Input validation & Unqualified SCADANet and STSRS records are rejected & 2 \\
 \caption{Validation checks at the end of each notebook (all passed)}
 \label{tab:nbchecks}
 \footnotesize
-\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}p{6.0cm}L}
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}p{6.5cm}L}
 \toprule
 Notebook & Main checks \\
 \midrule
