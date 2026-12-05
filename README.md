@@ -5,6 +5,8 @@
 Senior Project I, Group 10, University of Jeddah.
 Supervisor: Dr. Safa Alsafari.
 
+![RailShield overview page](screenshots/02-overview.png)
+
 RailShield links detected security events to modelled railway assets and explains their possible impact through documented dependencies. Each detected attack is traced through a communication channel and an entry point to a railway asset, its initial effect is qualified with published evidence, and a conditional search on a dependency graph shows which other assets may be affected and under which conditions.
 
 **Live website:** https://la109m.github.io/RailShield/prototype/
