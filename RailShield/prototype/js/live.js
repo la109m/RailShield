@@ -755,13 +755,16 @@ pages.models = function () {
   }
 
   const scRows = RS.model_comparison.SCADANet.map(r => `<tr><td>${r.model}</td><td>${r.task}</td><td>${pct(r.accuracy)}</td><td>${Number(r.macro_f1).toFixed(4)}</td><td>${r.fpr === undefined || r.fpr === null ? "—" : pct(r.fpr)}</td></tr>`).join("");
-  const stRows = RS.model_comparison.STSRS.map(r => `<tr><td>${r.model}</td><td>${pct(r.accuracy)}</td><td>${Number(r.macro_f1).toFixed(4)}</td></tr>`).join("");
+  const stRows = RS.model_comparison.STSRS.map(r => `<tr${r.model.includes("selected") ? ' class="row-selected"' : ""}><td>${r.model}</td><td class="small">${r.input}</td><td>${pct(r.accuracy)}</td><td>${Number(r.macro_f1).toFixed(4)}</td></tr>`).join("");
+  const notes = RS.model_notes;
+  const onsetRows = notes.stsrs_onset.map(r => `<tr><td>${r.position}</td><td>${pct(r.RF)}</td><td>${pct(r.GRU)}</td></tr>`).join("");
+  const th = notes.scada_threshold;
   const perClass = Object.entries(st.per_class).map(([k, v]) => `<tr><td>${k}</td><td>${pct(v.precision)}</td><td>${pct(v.recall)}</td><td>${Number(v["f1-score"]).toFixed(4)}</td><td>${fmt(v.support)}</td></tr>`).join("");
 
   return `
     <div class="page-head">
       <div><h2>Model Results</h2><p class="muted small">Models were selected and tuned on validation data; the test set was used once. Each model is compared with a majority-class baseline.</p></div>
-      <span class="pill">Random Forest selected · DL compared</span>
+      <span class="pill">Random Forest selected · DNN and GRU compared</span>
     </div>
 
     <div class="grid cols-4">
@@ -776,13 +779,23 @@ pages.models = function () {
         <h3>SCADANet · RF vs DNN vs baseline</h3>
         <table><tr><th>Model</th><th>Task</th><th>Accuracy</th><th>Macro F1</th><th>FPR</th></tr>${scRows}</table>
         <p class="tiny muted mt">Macro F1 over the classes in the test set (modbus_fdi has no test rows). Network-aware split: no network group is shared between train, validation and test.</p>
+        <details class="explain mt"><summary>${ic("info")} How was the attack threshold (${th.value}) chosen?</summary>
+          <p class="small">The threshold was chosen on validation data only. In ${th.bootstraps} bootstrap resamples of the validation set, ${th.value} gave the best score in ${pct(th.bootstrap_wins)} of them, and validation F1 stayed between ${th.val_f1_range[0]} and ${th.val_f1_range[1]} around it, so the choice is stable.</p>
+          <p class="small">The false-positive rate was ${pct(th.val_fpr)} on validation but ${pct(th.test_fpr)} on test: the test networks are new to the model. This is reported as a limitation, not hidden.</p>
+        </details>
         <h3 class="mt">Attack vs normal (RF)</h3>
         ${matrix(sc.binary.confusion_matrix, ["Normal", "Attack"])}
         <p class="tiny muted mt">Precision ${pct(sc.binary.precision)} · recall ${pct(sc.binary.recall)} · F1 ${Number(sc.binary.f1).toFixed(4)}</p>
       </div>
       <div class="card">
-        <h3>STSRS · RF vs weighted DNN vs baseline</h3>
-        <table><tr><th>Model</th><th>Accuracy</th><th>Macro F1</th></tr>${stRows}</table>
+        <h3>STSRS · all models on the same test rows</h3>
+        <table><tr><th>Model</th><th>Input</th><th>Accuracy</th><th>Macro F1</th></tr>${stRows}</table>
+        <details class="explain mt"><summary>${ic("info")} Why not use the GRU if it scores 99.99%?</summary>
+          <p class="small">The GRU looks at the last 10 readings of the same train. A Random Forest given the plain average of the same 10 readings also reaches 99.99%, so the gain comes from the history (it averages out the noise), not from deep learning itself.</p>
+          <p class="small">The history has a cost: at the start of an attack the GRU still sees mostly normal readings, so it reacts late. Only ${notes.stsrs_onset_rows} test rows are attack starts, which is why the overall score hides this.</p>
+          <table class="mt"><tr><th>Where in the attack</th><th>RF (one reading)</th><th>GRU (10 readings)</th></tr>${onsetRows}</table>
+          <p class="small mt">RailShield keeps the one-reading Random Forest because it raises the alarm from the first reading. The test period also contains only two trains, so the GRU result needs more data before it can be trusted.</p>
+        </details>
         <h3 class="mt">Per class (RF)</h3>
         <table><tr><th>Class</th><th>Precision</th><th>Recall</th><th>F1</th><th>Support</th></tr>${perClass}</table>
         <p class="tiny muted mt">Attack vs normal: false-positive rate ${pct(st.binary_false_positive_rate)} · false-negative rate ${pct(st.binary_false_negative_rate)}. Chronological split: the test period is the last 20% of the time range.</p>
