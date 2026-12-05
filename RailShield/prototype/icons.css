@@ -1,0 +1,30 @@
+/* RailShield — line icons and print view (added; theme colours from style.css are unchanged) */
+.ic {
+  width: 1.15em; height: 1.15em; vertical-align: -0.2em;
+  fill: none; stroke: currentColor; stroke-width: 1.8;
+  stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0;
+}
+nav a span { display: inline-flex; align-items: center; justify-content: center; vertical-align: middle; position: relative; top: -1px; }
+nav a span .ic { vertical-align: middle; }
+nav a span .ic { width: 18px; height: 18px; }
+nav a.active span { color: var(--teal); }
+h3 .ic { color: var(--teal); }
+.stat .icon { color: var(--teal); }
+.stat .icon .ic { width: 22px; height: 22px; }
+.asset-mini .icon, .asset-card .icon { color: var(--teal); }
+.asset-mini .icon .ic, .asset-card .icon .ic { width: 28px; height: 28px; }
+h2 .ic { color: var(--teal); }
+.btn .ic { width: 15px; height: 15px; vertical-align: -0.18em; }
+tr.selected td { background: rgba(45,192,184,0.08); }
+
+/* print / save as PDF: only the open report */
+@media print {
+  body { background: #fff !important; }
+  body * { visibility: hidden; }
+  #rs-report-body, #rs-report-body * { visibility: visible; color: #111 !important; }
+  #rs-report-body { position: absolute; left: 0; top: 0; width: 100%; border: none; background: #fff !important; }
+  #rs-report-body .box, #rs-report-body .note { background: #fff !important; border-color: #999 !important; }
+  #rs-report-body .no-print { display: none; }
+  #rs-report-body svg:not(.ic) { max-width: 560px; display: block; margin: 0 auto; }
+  #rs-report-body svg:not(.ic) text { color: #fff !important; }
+}
