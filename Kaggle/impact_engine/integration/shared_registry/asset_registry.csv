@@ -1,0 +1,7 @@
+asset_id,asset_name,function,identifier_context,evidence_id,register_page
+A01,OCC / Traffic Control Centre,Directs and supervises train traffic,A01; ZC-L4; ControlCentreID (simulation),LAMA-V2:ASSET:A01,3
+A02,Interlocking,Sets safe routes and prevents conflicting movements,A02; ZC-L5s; ZC-L5,LAMA-V2:ASSET:A02,3
+A03,Radio Block Centre (RBC),Controls movement authorities,NID_RBC; NID_C (area scope); NID_RADIO; ZC-L5s,LAMA-V2:ASSET:A03,4
+A04,GSM-R Network,Carries ETCS communications,NID_MN; NID_RADIO (subscriber context); ZC-L5s,LAMA-V2:ASSET:A04,5
+A05,On-board ETCS,Protects against exceeding safe speed or distance,NID_ENGINE; ZC-RS5; TrainID (simulation),LAMA-V2:ASSET:A05,5
+A06,Track Occupancy Detection,Detects track occupancy and reports status,A06 (project scope); no ETCS variable or ENISA zone listed,LAMA-V2:ASSET:A06,5

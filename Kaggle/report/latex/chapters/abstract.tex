@@ -1,0 +1,20 @@
+\chapter*{Abstract}
+\addcontentsline{toc}{chapter}{Abstract}
+
+Railway IT/OT systems consist of functions that depend on one another, so an alert raised by an intrusion
+detection model does not indicate which railway function may be affected next. This project presents
+RailShield, a research prototype that connects machine-learning attack detection with a small,
+evidence-based railway asset model. Each detected attack is traced through a communication channel and an
+entry point to one of seven railway assets, its initial effect on that asset is qualified with published
+evidence, and a conditional depth-first search on a dependency graph determines which other assets may be
+affected and under which operating conditions.
+
+Two public datasets were used. On SCADANet (89,356 test records), a Random Forest cascade reached 97.49\%
+accuracy in classifying the attack type; on STSRS (2,000,000 test records), a Random Forest reached
+91.90\% accuracy. Both models were compared with a majority-class baseline and with deep learning models.
+All 1,069,767 detected attacks received a documented decision: 1,069,697 were linked to an asset, and 70
+targeted addresses outside the modelled network. When compared with the outcomes observed in an
+independent published simulation, RailShield achieved an asset-level F1-score of 0.889, against 0.800 for
+a direct-connection baseline. The prototype is implemented as seven Kaggle notebooks and an interactive
+website. Its results are limited to recorded and simulated data and to the two scenarios that could be
+evaluated.

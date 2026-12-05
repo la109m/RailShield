@@ -1,0 +1,110 @@
+% RailShield -- Senior Project I Final Report
+% Overleaf: set the compiler to pdfLaTeX and the main document to main.tex.
+\documentclass[12pt,a4paper,oneside]{report}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{setspace}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{multirow}
+\usepackage{longtable}
+\usepackage{pdflscape}
+\usepackage{xcolor}
+\usepackage{amsmath}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,shapes.multipart,fit,calc,backgrounds}
+\usepackage[colorlinks=true,linkcolor=black,citecolor=black,urlcolor=blue!60!black]{hyperref}
+\usepackage{url}
+
+\setstretch{1.25}
+\setlength{\headheight}{15pt}
+\setcounter{secnumdepth}{4}
+\setcounter{tocdepth}{2}
+\setlength{\parskip}{3pt}
+\setlist{itemsep=1pt,topsep=3pt}
+\graphicspath{{figures/}}
+\renewcommand{\topfraction}{0.9}
+\renewcommand{\bottomfraction}{0.8}
+\renewcommand{\textfraction}{0.07}
+\renewcommand{\floatpagefraction}{0.8}
+\setcounter{topnumber}{3}
+\setcounter{totalnumber}{4}
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+
+% chapter titles in the same style as the template
+\titleformat{\chapter}[display]{\normalfont\huge\bfseries}{\chaptertitlename\ \thechapter}{12pt}{\Huge}
+\titlespacing*{\chapter}{0pt}{0pt}{24pt}
+
+% running header: "Chapter N. Title    page"
+\pagestyle{fancy}
+\fancyhf{}
+\renewcommand{\chaptermark}[1]{\markboth{\chaptername\ \thechapter.\ #1}{}}
+\fancyhead[L]{\small\leftmark}
+\fancyhead[R]{\small\thepage}
+\renewcommand{\headrulewidth}{0pt}
+\fancypagestyle{plain}{\fancyhf{}\fancyhead[R]{\small\thepage}\renewcommand{\headrulewidth}{0pt}}
+
+
+\setlength{\emergencystretch}{2em}
+\begin{document}
+
+% ---------------- title page ----------------
+\begin{titlepage}
+\centering
+\vspace*{1cm}
+{\LARGE\bfseries RailShield: Smart cybersecurity monitoring for\\[4pt] railway IT/OT Systems\par}
+\vspace{1.5cm}
+{\large by\par}
+\vspace{0.5cm}
+{\large\bfseries Group 10\par}
+\vspace{0.5cm}
+{\large
+Ahad Alasmari -- 2311031\\
+Lama Alharthy -- 2210600\\
+Raghad ALzubaidi -- 2310935\\
+Ruba Aljuhani -- 2310726\\
+Aryam ALzahrani -- 2310968\par}
+\vspace{1.5cm}
+{\large Senior Project I -- Final Report\par}
+\vspace{1cm}
+{\large Department of Computer Science and Artificial Intelligence\\
+College of Computer Science and Engineering\\
+University of Jeddah, Saudi Arabia\par}
+\vspace{1.5cm}
+{\large Supervisor\\ Dr.\ Safa Alsafari\par}
+\vspace{1cm}
+{\large (December 2026)\par}
+\end{titlepage}
+
+\pagenumbering{roman}
+\setcounter{page}{2}
+\input{chapters/abstract}
+\input{chapters/acknowledgments}
+
+\tableofcontents
+\listoftables
+\listoffigures
+
+\clearpage
+\pagenumbering{arabic}
+\input{chapters/ch1}
+\input{chapters/ch2}
+\input{chapters/ch3}
+\input{chapters/ch4}
+
+\renewcommand{\bibname}{References}
+\bibliographystyle{IEEEtran}
+\bibliography{dissertationbib}
+
+\end{document}

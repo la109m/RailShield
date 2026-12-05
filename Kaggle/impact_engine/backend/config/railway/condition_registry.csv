@@ -1,0 +1,7 @@
+condition_id,rule_id,edge_id,condition_version,condition_description,required_observation,evidence_ids,default_state,validation_status
+C01,R01,E01,1.0.0,Required valid route-status information is unavailable to the affected RBC.,Availability and validity of required route-status information at the affected RBC.,PR-EV001,unknown,not_operationally_validated
+C02,R02,E02,1.0.0,A required central route-setting command cannot be delivered through the applicable traffic-control service.,Delivery status of the required central route-setting command.,PR-EV002,unknown,not_operationally_validated
+C03,R03,E03,1.0.0,The affected RBC-train safe radio connection is unavailable.,Safe radio connection status for the affected RBC-train context.,PR-EV003,unknown,not_operationally_validated
+C04,R04,E04,1.0.0,The affected onboard safe radio connection is unavailable.,Safe radio connection status for the affected onboard communication context.,PR-EV004,unknown,not_operationally_validated
+C05,R05,E05,1.0.0,A new movement authority is required and cannot be delivered to the affected train.,Evidence of new movement authority requirement and delivery unavailability.,PR-EV005,unknown,not_operationally_validated
+C06,R06,E06,1.0.0,Valid occupancy information is required for the affected section and no valid alternative information is available.,Evidence of required occupancy information unavailability and absence of valid alternatives.,PR-EV006,unknown,not_operationally_validated

@@ -1,0 +1,1031 @@
+\chapter{System Design and Development}
+\label{ch:design}
+
+\section{Introduction}
+
+This chapter presents the design, implementation and testing of RailShield in Senior Project I. The
+methodology and the scope of the minimum viable prototype are described first, followed by the system
+requirements, the use case model and the interface prototype. The implementation of each component is then
+presented, and the chapter ends with the testing and validation results.
+
+\section{Methodology}
+
+The work followed the three phases defined in the proposal: (i) preparation of an evidence-supported
+railway model and labelled data, (ii) detection of events, mapping of each event to an asset and
+estimation of its potential impact, and (iii) comparison of the predictions with independently observed
+outcomes. Figure~\ref{fig:workflow} shows the resulting workflow. Each stage was implemented as a separate
+Kaggle notebook whose output is saved as a dataset and read by the next stage. This organisation keeps each
+component reproducible on its own and keeps the evaluation of detection separate from the evaluation of
+impact, as required by the proposal; a final notebook verifies that the outputs of all stages agree.
+
+A central design rule is that \emph{an event stops at the first stage it cannot pass, and the reason is
+recorded with it}. Normal traffic stops after detection, an attack on an address outside the modelled
+network stops at the mapping stage, and a scan stops at effect qualification because it does not change
+the function of the asset. Consequently, no event reaches the impact analysis without a documented asset
+and a qualified effect.
+
+\begin{figure}[!htbp]
+\centering
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[
+  stage/.style={draw, rounded corners=3pt, fill=blue!6, align=center, font=\small, minimum height=1.3cm, text width=3.4cm},
+  data/.style={draw, fill=gray!12, align=center, font=\small, minimum height=1.3cm, text width=3.4cm},
+  stop/.style={draw=red!60!black, dashed, rounded corners=2pt, align=center, font=\scriptsize, text width=3.1cm, fill=red!4, inner sep=3pt},
+  nb/.style={font=\scriptsize\itshape, text=blue!50!black},
+  arr/.style={-{Stealth[length=2.4mm]}, thick}
+]
+\node[data]  (raw) at (0,0)    {Raw records\\(SCADANet / STSRS)};
+\node[stage] (det) at (4.3,0)  {Preprocessing \& detection\\(RF; DNN and GRU compared)};
+\node[stage] (ev)  at (8.6,0)  {Canonical event\\(prediction, source row, model version)};
+\node[stage] (net) at (12.9,0) {Network layer\\(channel \& entry point)};
+\node[stage] (map) at (12.9,-4.3) {Event-to-asset mapping\\(mapping table)};
+\node[stage] (eff) at (8.6,-4.3)  {Initial effect qualification\\(observed / inferred)};
+\node[stage] (dfs) at (4.3,-4.3)  {Conditional DFS on dependency graph v3};
+\node[stage] (out) at (0,-4.3)    {Potential impact,\\conditions \& baseline};
+\node[data] (evalr) at (0,-7.8)   {Evaluation against the published simulation};
+\node[data] (web)   at (4.3,-7.8) {Website for the analyst};
+\node[data] (reg)   at (10.75,-7.8) {Asset \& evidence registry\\(assets, network layer, sources)};
+\draw[arr] (raw) -- (det);
+\draw[arr] (det) -- (ev);
+\draw[arr] (ev) -- (net);
+\draw[arr] (net) -- (map);
+\draw[arr] (map) -- (eff);
+\draw[arr] (eff) -- (dfs);
+\draw[arr] (dfs) -- (out);
+\draw[arr] (out) -- (evalr);
+\draw[arr] (out.south east) -- (web.north west);
+\draw[arr, dashed] (reg.north east) -- (map.south);
+\draw[arr, dashed] (reg.north west) -- (dfs.south east);
+\node[stop] (s1) at (8.6,1.9)  {stop: normal traffic};
+\node[stop] (s2) at (17.1,-4.3) {stop: target outside the network};
+\node[stop] (s3) at (8.6,-2.35) {stop: scan only (no functional effect)};
+\draw[-{Stealth}, red!60!black] (ev.north) -- (s1.south);
+\draw[-{Stealth}, red!60!black] (map.east) -- (s2.west);
+\draw[-{Stealth}, red!60!black] (eff.north) -- (s3.south);
+\end{tikzpicture}}
+\caption{RailShield workflow. Dashed red boxes show where an event stops and the reason that is recorded}
+\label{fig:workflow}
+\end{figure}
+
+\section{MVP Scope and System Requirements}
+
+\subsection{MVP Scope and Feature Prioritization}
+
+The primary problem is that an analyst who receives an attack alert does not know which railway asset was
+reached or what else may be affected. The value proposition of RailShield is to turn each detected attack
+into a short, traceable explanation: where it entered, which asset it reached, its initial effect, and
+which other assets may be affected under which conditions. The key user actions are reviewing detected
+events, analysing one event, exploring the assets and their dependencies, comparing the predictions with
+the published simulation, and printing a report.
+
+The \emph{must-have} features, all completed, were the detection models with a baseline, the registry and
+network layer, event-to-asset mapping, effect qualification, the dependency graph with the conditional
+search, the evaluation against the published simulation, and a website showing the real results. The
+\emph{nice-to-have} features, also completed, were the deep learning comparison, the threshold stability
+check, printable reports with CSV downloads, and the page guide. A backend server and database, the upload
+of new files, a dedicated simulator, operational validation of the rules and user accounts were
+\emph{deferred} to Senior Project II. Feedback was collected in the supervisor meetings and team reviews;
+the most important change was the addition of the network layer described in Section~\ref{sec:mapping},
+and the website was simplified to use plain terms and a page guide. The usability test
+(Section~\ref{sec:usability}) is the next step of this feedback loop.
+
+\subsection{Functional and Non-Functional Requirements}
+
+Tables~\ref{tab:fr} and~\ref{tab:nfr} list the requirements of the prototype. Each functional requirement
+is linked to the use cases of Section~\ref{sec:usecases} that realise it.
+
+\begin{table}[!htbp]
+\centering
+\caption{Functional requirements}
+\label{tab:fr}
+\small
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}p{1.2cm}L>{\raggedright\arraybackslash}p{2.2cm}}
+\toprule
+ID & Requirement & Use cases \\
+\midrule
+FR-01 & The system shall classify each test record as normal or as an attack type using a trained model. & UC-03, UC-08 \\
+FR-02 & The system shall link each detected attack to a channel, an entry point and an asset, or record why it cannot be linked. & UC-03, UC-04 \\
+FR-03 & The system shall assign an initial effect and its evidence type to each linked attack. & UC-04 \\
+FR-04 & The system shall estimate the potentially affected assets through documented dependency rules and list the conditions to verify. & UC-04, UC-06 \\
+FR-05 & The system shall compare the predicted assets with the published observations and with a direct-connection baseline. & UC-07 \\
+FR-06 & The system shall display an overview, searchable events, asset details and the dependency map. & UC-02, UC-03, UC-05, UC-06 \\
+FR-07 & The system shall display the detection results of every model next to the baseline. & UC-08 \\
+FR-08 & The system shall provide printable reports, CSV downloads and saved runs. & UC-09 \\
+FR-09 & The system shall restrict the workspace to users who enter a workspace name and passphrase (demonstration only). & UC-01 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{table}[!htbp]
+\centering
+\caption{Non-functional requirements}
+\label{tab:nfr}
+\small
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}p{1.4cm}>{\raggedright\arraybackslash}p{2.6cm}L}
+\toprule
+ID & Quality & Requirement \\
+\midrule
+NFR-01 & Traceability & Every event shall keep its source row, model version, mapping evidence and effect evidence. \\
+NFR-02 & Explainability & Every potential impact shall be shown with its path, rules and conditions in plain language. \\
+NFR-03 & Reproducibility & Each stage shall run from saved inputs, and registry files shall be protected by SHA-256 fingerprints \cite{nist2015sha}. \\
+NFR-04 & Correctness & Test data shall be used only once, after tuning on validation data, and every hand-off between stages shall be verified. \\
+NFR-05 & Usability & Every page shall follow one layout, show status in words as well as colour, and offer a page guide. \\
+NFR-06 & Portability & The website shall run in a modern browser without installation or external libraries. \\
+NFR-07 & Transparency & Results shall be labelled as research results on recorded and simulated data, not as confirmed damage. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Use Case Model}
+\label{sec:usecases}
+
+\subsection{Use Case Diagram}
+
+The system has one primary actor, the \emph{Railway Security Analyst}, who reviews detected events, their
+mapped assets and their potential impact. Figure~\ref{fig:usecase} shows the nine base use cases with the
+use cases they include and those that extend them. Following UML notation, an include arrow points from the
+base use case to the included one, and an extend arrow points from the extending use case to the base use
+case.
+
+\begin{figure}[!htbp]
+\centering
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[
+  uc/.style={draw, ellipse, align=center, font=\scriptsize, text width=3.4cm, minimum width=4.4cm, minimum height=0.9cm, inner sep=1pt, fill=white},
+  ux/.style={draw, ellipse, align=center, font=\scriptsize, minimum width=3.9cm, minimum height=0.8cm, inner sep=1pt, fill=gray!8},
+  rel/.style={-{Stealth[length=2mm]}, dashed},
+  rl/.style={font=\tiny, fill=white, inner sep=0.6pt},
+  assoc/.style={thin}
+]
+% actor
+\begin{scope}[shift={(-2.4,-7.0)}]
+\node[font=\scriptsize, align=center] at (0,1.45) {Railway Security\\Analyst};
+\draw (0,0.55) circle (0.25);
+\draw (0,0.3) -- (0,-0.45);
+\draw (-0.4,0.05) -- (0.4,0.05);
+\draw (0,-0.45) -- (-0.3,-0.95);
+\draw (0,-0.45) -- (0.3,-0.95);
+\end{scope}
+\coordinate (actor) at (-1.9,-6.95);
+% base use cases
+\node[uc] (u1) at (3,0)     {Enter workspace};
+\node[uc] (u2) at (3,-1.3)  {View security overview};
+\node[uc] (u3) at (3,-2.6)  {View security events};
+\node[uc] (u4) at (3,-5.3)  {Analyze event};
+\node[uc] (u5) at (3,-8.0)  {Browse railway assets};
+\node[uc] (u6) at (3,-9.3)  {Explore dependency map};
+\node[uc] (u7) at (3,-10.6) {View scenarios\\and evaluation};
+\node[uc] (u8) at (3,-11.9) {View model results};
+\node[uc] (u9) at (3,-13.7) {View reports\\and saved runs};
+% included / extending use cases
+\node[ux] (x3)  at (9.0,-2.6)  {Search and filter events};
+\node[ux] (x4a) at (9.0,-3.8)  {Review detection, entry point\\and asset};
+\node[ux] (x4b) at (9.0,-4.8)  {Review effect and\\potential impact};
+\node[ux] (x4c) at (9.0,-5.8)  {Show attack on map};
+\node[ux] (x4d) at (9.0,-6.8)  {Print analysis};
+\node[ux] (x5)  at (9.0,-8.0)  {View asset details};
+\node[ux] (x6)  at (9.0,-9.3)  {Inspect dependency link};
+\node[ux] (x7)  at (9.0,-10.6) {View scenario details};
+\node[ux] (x8)  at (9.0,-11.9) {View model details};
+\node[ux] (x9a) at (9.0,-13.2) {View report};
+\node[ux] (x9d) at (9.0,-14.3) {View saved run};
+\node[ux] (x9b) at (14.6,-12.7) {Print or save as PDF};
+\node[ux] (x9c) at (14.6,-13.7) {Download CSV files};
+% system boundary
+\begin{scope}[on background layer]
+\node[draw, thick, rounded corners=4pt, fit=(u1)(u2)(u3)(u4)(u5)(u6)(u7)(u8)(u9)(x9b)(x9c)(x9d)(x3), inner sep=0.4cm, label={[font=\small\bfseries]above:RailShield prototype}] {};
+\end{scope}
+% associations
+\foreach \u in {u1,u2,u3,u4,u5,u6,u7,u8,u9} \draw[assoc] (actor) -- (\u.west);
+% relationships
+\draw[rel] (x3) -- node[rl,above=1pt]{\guillemotleft extend\guillemotright} (u3);
+\draw[rel] (u4.east) -- node[rl,sloped,above=1pt,pos=0.55]{\guillemotleft include\guillemotright} (x4a.west);
+\draw[rel] (u4.east) -- node[rl,sloped,above=1pt,pos=0.55]{\guillemotleft include\guillemotright} (x4b.west);
+\draw[rel] (x4c.west) -- node[rl,sloped,below=1pt,pos=0.45]{\guillemotleft extend\guillemotright} (u4.east);
+\draw[rel] (x4d.west) -- node[rl,sloped,below=1pt,pos=0.45]{\guillemotleft extend\guillemotright} (u4.east);
+\draw[rel] (x5) -- node[rl,above=1pt]{\guillemotleft extend\guillemotright} (u5);
+\draw[rel] (x6) -- node[rl,above=1pt]{\guillemotleft extend\guillemotright} (u6);
+\draw[rel] (x7) -- node[rl,above=1pt]{\guillemotleft extend\guillemotright} (u7);
+\draw[rel] (x8) -- node[rl,above=1pt]{\guillemotleft extend\guillemotright} (u8);
+\draw[rel] (x9a.west) -- node[rl,sloped,above=1pt,pos=0.45]{\guillemotleft extend\guillemotright} (u9.east);
+\draw[rel] (x9d.west) -- node[rl,sloped,below=1pt,pos=0.45]{\guillemotleft extend\guillemotright} (u9.east);
+\draw[rel] (x9b.west) -- node[rl,sloped,above=1pt]{\guillemotleft extend\guillemotright} (x9a.east);
+\draw[rel] (x9c.west) -- node[rl,sloped,below=1pt]{\guillemotleft extend\guillemotright} (x9a.east);
+\end{tikzpicture}}
+\caption{RailShield use case diagram. Use case identifiers are given in Table~\ref{tab:ucdesc}}
+\label{fig:usecase}
+\end{figure}
+
+\subsection{Use Case Descriptions}
+
+Table~\ref{tab:ucdesc} describes the nine use cases. The Railway Security Analyst is the primary actor of
+all of them, and every use case except UC-01 requires the analyst to be inside the workspace. A Guide
+button on every page explains the page, and every dialog can be closed with the Close button, the Esc key
+or a click outside it, which returns the analyst to the same place.
+
+{\footnotesize
+\setlength{\tabcolsep}{3pt}
+\renewcommand{\arraystretch}{1.05}
+\begin{longtable}{>{\raggedright\arraybackslash}p{1.05cm}>{\raggedright\arraybackslash}p{1.9cm}>{\raggedright\arraybackslash}p{2.4cm}>{\raggedright\arraybackslash}p{6.0cm}>{\raggedright\arraybackslash}p{3.0cm}}
+\caption{Use case descriptions}\label{tab:ucdesc}\\
+\toprule
+ID & Use case & Goal and trigger & Main flow & Alternative flow and relationships \\
+\midrule
+\endfirsthead
+\toprule
+ID & Use case & Goal and trigger & Main flow & Alternative flow and relationships \\
+\midrule
+\endhead
+\mbox{UC-01} & Enter workspace & Enter the workspace; the analyst opens RailShield & (1) The system shows the entry form. (2) The analyst enters a workspace name and a passphrase. (3) The system checks that both fields are filled and opens the Overview. & A field is empty: a message is shown and the form stays open. Demo access only, not real authentication. \\
+\midrule
+\mbox{UC-02} & View security overview & See the overall situation; Overview is selected & (1) The system shows the records analysed, attacks detected, attacks linked to an asset and attacks that can affect other assets. (2) It lists the eight attack groups, those that can reach other assets first. (3) The analyst opens an analysis or shows a group on the map. & Leads to UC-04 or UC-06. \\
+\midrule
+\mbox{UC-03} & View security events & Find an event to investigate; Security Events is selected & (1) The system shows dataset summaries and a table of events with the detected attack, entry point, asset and result. (2) The analyst searches or filters by dataset and result. (3) The analyst opens the analysis of an event. & No event matches: a message and a Clear filters button are shown. \guillemotleft extend\guillemotright\ Search and filter events. \\
+\midrule
+\mbox{UC-04} & Analyze event & Follow one event from detection to its potential impact; Open analysis is selected & (1) The system shows a one-sentence summary of the event. (2) It shows the path: detected attack, channel, entry point, asset, first effect and potential impact. (3) It shows the detection details and the reason for the asset. (4) It shows the first effect, how it can spread with the condition to check, and what to do. & Normal traffic or a target outside the network: the system explains why the analysis stops. \guillemotleft include\guillemotright\ Review detection, entry point and asset; Review effect and potential impact. \guillemotleft extend\guillemotright\ Show attack on map; Print analysis. \\
+\midrule
+\mbox{UC-05} & Browse railway assets & Understand the assets and what can affect them; Railway Assets is selected & (1) The system shows the seven assets ordered from the most to the least affected, with their direct and indirect attack counts. (2) The analyst selects an asset. (3) A dialog shows its function, inputs and outputs, dependencies, how attacks reach it and how it can be affected. & \guillemotleft extend\guillemotright\ View asset details. \\
+\midrule
+\mbox{UC-06} & Explore dependency map & See which assets depend on which and where an attack can spread; Dependency Map is selected & (1) The system draws the seven assets and seven links. (2) The analyst chooses an attack group. (3) The system highlights the attacked asset and the assets it can reach, and explains each path and condition. (4) The analyst selects a link to see its meaning and the effects that can travel on it. & \guillemotleft extend\guillemotright\ Inspect dependency link. \\
+\midrule
+\mbox{UC-07} & View scenarios and evaluation & Check RailShield's predictions against independent observations; Scenarios \& Evaluation is selected & (1) The system shows the purpose of the evaluation and the overall scores of RailShield and the baseline. (2) The analyst selects a scenario. (3) A dialog shows the predicted and observed assets and the published measurements. & Replay has no published measurement and is marked as demonstration only. \guillemotleft extend\guillemotright\ View scenario details. \\
+\midrule
+\mbox{UC-08} & View model results & See how well the detection models work; Model Results is selected & (1) The system shows the test results of every model next to the majority baseline. (2) The analyst opens the details, the threshold explanation or the explanation of the GRU result. & \guillemotleft extend\guillemotright\ View model details. \\
+\midrule
+\mbox{UC-09} & View reports and saved runs & Read, print or download a report; Reports \& Archive is selected & (1) The system lists ten reports. (2) The analyst selects View. (3) The report opens with Print / Save as PDF and CSV downloads. (4) In the Saved runs tab, the analyst views a run and downloads its files. & \guillemotleft extend\guillemotright\ View report; Print or save as PDF; Download CSV files; View saved run. \\
+\bottomrule
+\end{longtable}
+}
+
+\section{Design Prototype}
+\label{sec:prototype}
+
+\subsection{Prototype Interfaces}
+
+The prototype is an interactive website with a login page and eight pages: Overview, Security Events,
+Event Analysis, Railway Assets, Dependency Map, Scenarios \& Evaluation, Model Results, and Reports \&
+Archive. All pages share one layout (a side menu, a title, an explanatory line and a Guide button); details
+appear only on request, and every status is written in words rather than shown by colour alone.
+Figures~\ref{fig:p-login}--\ref{fig:p-run} walk through the use cases in order and show the screen that
+follows each user action.
+
+\newcommand{\protofig}[3]{%
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\linewidth]{#1}
+\caption{#2}
+\label{#3}
+\end{figure}}
+
+\protofig{01-login.png}{Login page: the analyst enters a workspace name and passphrase (UC-01)}{fig:p-login}
+\protofig{02-overview.png}{Overview: records analysed, detected attacks and the eight attack groups ordered by impact (UC-02)}{fig:p-overview}
+\protofig{06-security-events.png}{Security Events: dataset summaries and the event list with detected attack, entry point, asset and result (UC-03)}{fig:p-events}
+\protofig{07-security-events-filtered.png}{Security Events after searching for ``Jamming'': the list and the counter update to the matching events (UC-03, search and filter)}{fig:p-filter}
+\protofig{08-event-analysis-STSRS-8000003-dos-correct.png}{Event Analysis opened from the list: summary sentence, attack path from detection to potential impact, and recommended action (UC-04)}{fig:p-analysis}
+\protofig{11-railway-assets.png}{Railway Assets: the seven assets ordered by the number of attacks that reach them (UC-05)}{fig:p-assets}
+\protofig{16-asset-A05-onboard-train-protection.png}{Asset details dialog for the on-board train protection: function, dependencies and how it can be affected (UC-05, view asset details)}{fig:p-asset}
+\protofig{20-dependency-map-jamming-selected.png}{Dependency Map with the radio jamming group selected: the attacked asset and the assets it can reach are highlighted (UC-06)}{fig:p-map}
+\protofig{21-dependency-map-link-E04.png}{Dependency Map after selecting a link: its meaning and the effects that can travel on it (UC-06, inspect dependency link)}{fig:p-link}
+\protofig{23-scenarios-and-evaluation.png}{Scenarios \& Evaluation: scores of RailShield and of the direct-connection baseline (UC-07)}{fig:p-eval}
+\protofig{25-scenario-radio-jamming-dialog.png}{Scenario details for radio jamming: predicted and observed assets and the published measurements (UC-07, view scenario details)}{fig:p-scenario}
+\protofig{27-model-results.png}{Model Results: test results of every model next to the majority baseline (UC-08)}{fig:p-models}
+\protofig{28-model-details-scadanet.png}{Model details dialog for the SCADANet Random Forest: confusion matrix, precision, recall and false-alarm rate (UC-08, view model details)}{fig:p-modeldet}
+\protofig{32-reports-tab.png}{Reports \& Archive: the list of reports (UC-09)}{fig:p-reports}
+\protofig{34-report-RPT-06-dialog.png}{Report opened with View, offering Print / Save as PDF and CSV downloads (UC-09, view report)}{fig:p-report}
+\protofig{36-saved-run-dialog.png}{Saved run opened from the Saved runs tab, with its fingerprint and downloadable files (UC-09, view saved run)}{fig:p-run}
+
+\section{Implementation}
+
+\subsection{Software and Hardware Description}
+
+Table~\ref{tab:swhw} summarises the development environment. All analysis components were developed as
+Python notebooks on Kaggle, which provided the same environment to every team member, and the website was
+developed as a static web application.
+
+\begin{table}[!htbp]
+\centering
+\caption{Software and hardware used in the implementation}
+\label{tab:swhw}
+\small
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}p{3.4cm}L}
+\toprule
+Category & Description \\
+\midrule
+Development platform & Kaggle hosted notebooks (Jupyter); outputs stored as versioned Kaggle datasets \\
+Programming languages & Python~3 (analysis); HTML5, CSS3 and JavaScript (website) \\
+Data processing & pandas 2.3, NumPy 2.1, PyArrow (Parquet files for the 10-million-record STSRS dataset) \\
+Machine learning & scikit-learn 1.6 \cite{pedregosa2011scikit}: Random Forest, Decision Tree, Histogram Gradient Boosting, mutual information, metrics \\
+Deep learning & TensorFlow/Keras \cite{abadi2016tensorflow}: DNN and GRU models \\
+Graph and validation & NetworkX \cite{hagberg2008networkx} for the dependency graph; Pydantic for the impact engine data model; pytest for unit tests \\
+Visualisation & Matplotlib (notebook figures); SVG drawn in JavaScript (website dependency map) \\
+Website & Static single-page application without external libraries or backend; runs in any modern browser \\
+Hardware & Kaggle cloud machines for model training and analysis; team laptops for development, testing and documentation \\
+Collaboration & GitHub for version control and the website; Overleaf (\LaTeX) for the report; GanttProject for the plan \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{System Architecture}
+
+Figure~\ref{fig:architecture} shows the architecture as a component diagram with five layers. The registry
+component provides the assets, the network layer, the mapping table and the evidence used by the mapping
+and impact components. The detection components produce test predictions and model files, the mapping
+components convert them into canonical events and impact requests, and the impact component produces the
+potential impact and the evaluation. The website does not execute the pipeline; it reads a results snapshot
+generated from the validated outputs, so every number it displays comes from the notebook runs. All
+interfaces between components are files with fixed columns, and each interface is checked by the
+end-to-end system test component.
+
+\begin{figure}[!htbp]
+\centering
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[
+  comp/.style={draw, fill=white, align=center, font=\scriptsize, minimum height=1.1cm, text width=3.4cm, inner sep=3pt},
+  layer/.style={draw=gray!60, fill=gray!6, rounded corners=4pt},
+  lab/.style={font=\scriptsize\bfseries, text=gray!40!black, rotate=90},
+  io/.style={-{Stealth[length=2mm]}, thick},
+  fl/.style={font=\tiny, fill=gray!6, inner sep=1pt, align=center}
+]
+\fill[layer] (0,1.0) rectangle (18.2,-1.0);     \node[lab] at (0.4,0)    {Data};
+\fill[layer] (0,-1.5) rectangle (18.2,-3.3);    \node[lab] at (0.4,-2.4) {Detection};
+\fill[layer] (0,-3.9) rectangle (18.2,-5.7);    \node[lab] at (0.4,-4.8) {Mapping};
+\fill[layer] (0,-6.3) rectangle (18.2,-8.1);    \node[lab] at (0.4,-7.2) {Impact};
+\fill[layer] (0,-8.6) rectangle (18.2,-10.4);   \node[lab] at (0.4,-9.5) {Presentation};
+\node[comp] (d1) at (3.2,0)    {SCADANet dataset\\(industrial lab flows)};
+\node[comp] (d2) at (8.4,0)    {STSRS dataset\\(simulated train records)};
+\node[comp] (d3) at (14.6,0)   {\guillemotleft component\guillemotright\\Evidence \& asset\\registry};
+\node[comp] (m1) at (3.2,-2.4) {\guillemotleft component\guillemotright\\SCADANet detection\\(RF cascade, DNN)};
+\node[comp] (m2) at (8.4,-2.4) {\guillemotleft component\guillemotright\\STSRS detection\\(RF, DNN, GRU)};
+\node[comp] (p1) at (3.2,-4.8) {\guillemotleft component\guillemotright\\SCADANet event-to-\\asset mapping};
+\node[comp] (p2) at (8.4,-4.8) {\guillemotleft component\guillemotright\\STSRS event-to-\\asset mapping};
+\node[comp] (i1) at (8.4,-7.2) {\guillemotleft component\guillemotright\\Impact engine\\(graph, rules, DFS)};
+\node[comp] (i2) at (15.6,-7.2) {\guillemotleft component\guillemotright\\End-to-end\\system test};
+\node[comp] (w1) at (8.4,-9.5) {\guillemotleft component\guillemotright\\Website (8 pages,\\reports, guide)};
+\node[comp] (w2) at (15.6,-9.5) {Results snapshot\\(\texttt{results.js})};
+\draw[io] (d1) -- node[fl,right]{raw rows} (m1);
+\draw[io] (d2) -- node[fl,right]{raw rows} (m2);
+\draw[io] (m1) -- node[fl,right,pos=0.22]{predictions,\\model files} (p1);
+\draw[io] (m2) -- node[fl,right,pos=0.22]{predictions,\\model files} (p2);
+% registry trunk and branches
+\draw[thick] (13.1,-0.55) -- (13.1,-3.6);
+\draw[io] (13.1,-3.6) -| (4.6,-4.25);
+\draw[io] (9.8,-3.6) -- (9.8,-4.25);
+\node[fl, anchor=south] at (11.5,-3.6) {mapping table, channels,\\entry points, evidence};
+\draw[io] (13.1,-3.6) |- (i1.east);
+\node[fl, anchor=south] at (11.6,-7.2) {assets, evidence,\\evaluation reference};
+\draw[io] (p1.south) |- (i1.west);
+\node[fl, anchor=east] at (3.1,-6.6) {SCADANet impact\\requests};
+\draw[io] (p2) -- node[fl,right]{STSRS impact requests} (i1);
+\draw[io] (i1.south east) ++(0,0.3) coordinate (q) -- (q -| i2.west) node[fl,pos=0.5,below]{impact results};
+\draw[io] (i2) -- node[fl,right]{checked outputs} (w2);
+\draw[io] (w2) -- node[fl,above]{read} (w1);
+\end{tikzpicture}}
+\caption{System architecture as a component diagram. Arrows show the files exchanged between components}
+\label{fig:architecture}
+\end{figure}
+
+\subsection{Dataset and Data Preparation}
+
+Table~\ref{tab:datasets} summarises the two datasets and their splits.
+
+\begin{table}[!htbp]
+\centering
+\caption{Datasets and data splits}
+\label{tab:datasets}
+\small
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}p{3.0cm}LL}
+\toprule
+ & SCADANet \cite{algul2026scadanet} & STSRS \cite{abukeshek2026stsrs} \\
+\midrule
+Source & Network flows from an industrial control laboratory & Simulated train-to-control-centre records \\
+Records & 534,841 (60 columns) & 10,000,000 \\
+Classes & Normal (15.7\%) and 13 attack types; UDP flood alone is 63.3\% & Normal (55\%), DoS, Jamming and Replay (15\% each) \\
+Split method & Network-aware: no TCP session, UDP flow or connected host group shared between splits & Chronological: the last 20\% of the time range is the test set \\
+Train / validation / test & 371,773 / 73,712 / 89,356 & 7,200,000 / 800,000 / 2,000,000 \\
+Features used & 40 retained columns, 192 after encoding & 8: packet loss, latency, speed, location, overlap count, burstiness, signal status, overlap status \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\textbf{SCADANet} contains traffic recorded in a laboratory with SCADA/HMI hosts, a Modbus field
+controller and a web server \cite{algul2026scadanet,polat2026multi}. A leakage audit showed that the
+original random split placed packets of the same TCP sessions and UDP flows in both training and test
+data. The data was therefore re-split by network group, so that no group appears in more than one split.
+Of the 58 candidate features, 18 were excluded because they identify individual hosts or sessions, depend
+on absolute time, or contain free text; the remaining 40 columns were encoded into
+192 features, and the final subset was chosen with mutual information and an ablation study on validation
+data. After the group split, the Modbus false-data class occurs only in the training set.
+
+\textbf{STSRS} contains records of ten trains communicating with control centres
+\cite{abukeshek2026stsrs}. Because the records are ordered in time, a chronological split was used: the
+training period covers 14 August--14 November 2025 and the test period 14 November--8 December 2025
+(simulated dates), and the last 10\% of the training period serves as validation data. A single-feature
+check showed that the distance field alone separates the classes with 99.96\% accuracy, because each attack
+was simulated in a fixed distance range; distance was therefore excluded. The test period contains only two
+of the ten trains, which is reported as a limitation. In both datasets, encoders and scalers were fitted on
+training data only, and every record keeps its original row number so that each prediction can be traced
+to the raw file.
+
+\subsection{Attack Detection and Classification}
+
+Every model was compared with a \emph{majority-class baseline} that always predicts the most frequent
+class. The baseline shows the score that can be obtained without learning anything, which is important for
+imbalanced data such as SCADANet.
+
+For SCADANet, a two-stage Random Forest cascade was used: the first model decides whether a flow is an
+attack, and the second assigns the attack type. Candidate settings were compared on validation data, and
+the selected model uses 100 trees with balanced class weights. The decision threshold of the first stage
+(0.45) was chosen on validation data; in 200 bootstrap resamples of the validation set it was the best
+threshold in 84\% of the cases, with a validation F1-score between 0.870 and 0.881
+\cite{efron1993bootstrap}. A deep neural network (DNN) was trained for comparison, with three layer sizes
+tested on validation.
+Figure~\ref{fig:cascade} illustrates the two-stage classification.
+
+\begin{figure}[!htbp]
+\centering
+\begin{tikzpicture}[
+  b/.style={draw, rounded corners=3pt, fill=blue!6, align=center, font=\small, minimum height=1.0cm, text width=3.1cm},
+  o/.style={draw, fill=gray!10, align=center, font=\small, minimum height=0.8cm, text width=2.6cm},
+  a/.style={-{Stealth[length=2.4mm]}, thick},
+  l/.style={font=\footnotesize, fill=white, inner sep=1pt}
+]
+\node[o] (in) at (0,0) {Network flow\\(encoded features)};
+\node[b] (s1) at (4.0,0) {Stage 1: binary\\Random Forest};
+\node[b] (s2) at (8.4,0) {Stage 2: attack-type\\Random Forest};
+\node[o] (n) at (4.0,-1.9) {Normal traffic};
+\node[o] (t) at (12.3,0) {Attack type\\(13 classes)};
+\draw[a] (in) -- (s1);
+\draw[a] (s1) -- node[l,above]{$p \geq 0.45$} (s2);
+\draw[a] (s1) -- node[l,right]{$p < 0.45$} (n);
+\draw[a] (s2) -- (t);
+\end{tikzpicture}
+\caption{Two-stage SCADANet classifier: the first stage decides whether a flow is an attack using the threshold 0.45 on its attack probability $p$, and the second stage assigns the attack type}
+\label{fig:cascade}
+\end{figure}
+
+For STSRS, a Decision Tree, Histogram Gradient Boosting and a Random Forest were compared on validation
+data, and the Random Forest was tuned over 12 settings. The most important features were packet loss
+(0.59), latency (0.25) and speed (0.16). A DNN and a GRU that reads the last readings of the same train
+(windows of 5 and 10 readings, 32 and 64 units) were also trained. The GRU reached 99.99\% accuracy on the
+test set, so the result was examined before being relied upon. A Random Forest given the average of the
+same 10 readings reached the same score, which shows that the gain comes from the reading history rather
+than from the deep model. At the first reading of an attack, the GRU detected only 27.78\% of the cases,
+against 100\% for the single-reading Random Forest, and 55.10\% against 98.00\% over the second to fifth
+readings. Since only 127 of the 2,000,000 test records are attack onsets, the overall score hides this
+delay. For these reasons the Random Forest was selected for both datasets; the full results are given in
+Section~\ref{sec:deteval}.
+
+\subsection{Event-to-Asset Mapping}
+\label{sec:mapping}
+
+The mapping stage runs the saved models again on the raw records and writes one \emph{canonical event}
+per record, holding the source row, the predicted and actual labels, the model confidence and the model
+version. Each event is then linked to an asset through the registry. The registry contains seven assets
+(Table~\ref{tab:assets}): six ETCS Level~2 assets from the team asset register and A07 for the railway IT
+services named in the proposal. To ensure that an attack never jumps directly to an asset, a network layer
+was added: six security zones based on ENISA \cite{enisa2022zoning}, eleven interfaces based on the
+EULYNX and UNISIG specifications \cite{eulynx2024system,unisig026}, five communication channels, and ten
+entry points, each linked to MITRE ATT\&CK for ICS techniques \cite{mitre2024ics}. Every row of these
+tables carries an evidence identifier.
+
+\begin{table}[!htbp]
+\centering
+\caption{The seven railway assets in the RailShield model}
+\label{tab:assets}
+\small
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}p{0.8cm}>{\raggedright\arraybackslash}p{4.4cm}L}
+\toprule
+ID & Asset & Function \\
+\midrule
+A01 & Traffic Control Centre & Supervises train traffic and sends route requests \\
+A02 & Railway Interlocking & Sets safe routes and prevents conflicting routes \\
+A03 & Radio Block Centre (RBC) & Sends movement authorities to trains \\
+A04 & Railway Radio Network (GSM-R) & Carries train-to-ground data and voice \\
+A05 & On-board Train Protection (ETCS) & Supervises train speed and braking \\
+A06 & Track Occupancy Detection & Reports whether a track section is occupied \\
+A07 & Railway IT Services & Business and passenger IT services (not safety-related) \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Because neither dataset contains railway asset identifiers, the scenario-specific mapping table planned in
+the proposal was built (Table~\ref{tab:maptable}). For STSRS, the attack class determines the channel: the
+published simulation places the DoS attack on the control-centre TCP server and jamming on the radio
+channel \cite{abukeshek2026simulation}, and the dataset paper describes replay on radio messages
+\cite{abukeshek2026stsrs}. For SCADANet, the role of the attacked laboratory machine \cite{polat2026multi}
+is linked to the railway asset with the same role. The mapping basis is stored with every event, so it is
+always clear that the link is a scenario or role analogy and not a real railway device.
+
+\begin{table}[!htbp]
+\centering
+\caption{Scenario-specific mapping table}
+\label{tab:maptable}
+\small
+\begin{tabular}{llllll}
+\toprule
+Dataset & Identifier & Channel & Entry point & Asset & Basis \\
+\midrule
+STSRS & DoS & CH-01 & EP-06 & A01 & Published simulation \\
+STSRS & Jamming & CH-02 & EP-07 & A04 & Published simulation \\
+STSRS & Replay & CH-02 & EP-07 & A04 & Dataset paper \\
+SCADANet & SCADA/HMI host & CH-05 & EP-10 & A01 & Lab role analogy \\
+SCADANet & Modbus server & CH-03 & EP-08 & A02 & Lab role analogy \\
+SCADANet & Web server & CH-04 & EP-09 & A07 & Lab role analogy \\
+SCADANet & Outside the lab & -- & -- & -- & Out of scope \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+After mapping, each attack receives an initial effect on its asset together with its evidence type. An
+effect is \emph{observed} when the same attack type was measured to cause it in the published simulation
+(DoS and jamming), \emph{inferred} when it follows from the attack technique (replay and the SCADANet
+attacks), \emph{potential only} for insider activity, and \emph{no functional effect} for scans. Only
+observed and inferred effects are passed to the impact analysis. Table~\ref{tab:mapres} summarises the
+results. Every predicted attack received a final decision. The 70 SCADANet events outside the network
+target internet addresses outside the laboratory (for example 104.22.53.212), so they are kept with this
+reason instead of being assigned an asset. In STSRS, consecutive attack records of the same train were
+also grouped into 98,695 attack episodes, so that one attack period is presented as one incident.
+
+\begin{table}[!htbp]
+\centering
+\caption{Mapping and initial-effect results on the test data}
+\label{tab:mapres}
+\small
+\begin{tabular}{lrr}
+\toprule
+ & SCADANet & STSRS \\
+\midrule
+Test records & 89,356 & 2,000,000 \\
+Predicted normal (no mapping needed) & 20,313 & 999,276 \\
+Predicted attacks & 69,043 & 1,000,724 \\
+\quad linked to an asset / outside the network / unresolved & 68,973 / 70 / 0 & 1,000,724 / 0 / 0 \\
+Observed / inferred effect & 0 / 60,808 & 678,836 / 321,888 \\
+Potential only / no functional effect (scans) & 445 / 7,720 & 0 / 0 \\
+Events sent to the impact analysis & 60,808 & 1,000,724 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Dependency Graph and Impact Analysis}
+
+Figure~\ref{fig:graph} shows dependency graph v3. It keeps the six documented edges E01--E06 of the
+original graph and adds two elements. A07 has no edge to the train-control assets, because ENISA
+recommends that office IT does not communicate directly with operational zones \cite{enisa2022zoning}.
+Edge E07 (A01 to A05) represents train supervision in the STSRS scenario, in which the control centre
+manages the train \cite{abukeshek2026stsrs}; it belongs to the scenario architecture and is drawn dashed.
+
+\begin{figure}[!htbp]
+\centering
+\resizebox{0.95\linewidth}{!}{%
+\begin{tikzpicture}[
+  asset/.style={draw=teal!70!black, fill=teal!8, rounded corners=3pt, align=center, font=\small, minimum width=3.2cm, minimum height=1.15cm},
+  dep/.style={-{Stealth[length=2.6mm]}, thick},
+  lbl/.style={font=\scriptsize, fill=white, inner sep=1.5pt}
+]
+\node[asset] (A01) at (0,0)      {A01\\Traffic Control Centre};
+\node[asset] (A02) at (6,0)      {A02\\Interlocking};
+\node[asset] (A03) at (12,0)     {A03\\Radio Block Centre};
+\node[asset] (A06) at (0,-5)     {A06\\Track Occupancy Detection};
+\node[asset] (A04) at (6,-5)     {A04\\Railway Radio Network};
+\node[asset] (A05) at (15,-2.5)  {A05\\On-board ETCS};
+\node[asset] (A07) at (15,-5.6)  {A07\\Railway IT Services};
+\draw[dep] (A01) -- node[lbl,above=2pt]{E02 (R02)} (A02);
+\draw[dep] (A02) -- node[lbl,above=2pt]{E01 (R01)} (A03);
+\draw[dep] (A06) -- node[lbl,sloped,above=1pt]{E06 (R06)} (A02);
+\draw[dep] (A04) -- node[lbl,sloped,above=1pt,pos=0.55]{E03 (R03, R10)} (A03);
+\draw[dep] (A04) -- node[lbl,sloped,below=1pt]{E04 (R04, R09)} (A05);
+\draw[dep] (A03) -- node[lbl,sloped,above=1pt]{E05 (R05)} (A05);
+\draw[dep, dashed] (A01.south east) -- node[lbl,sloped,below=1pt,pos=0.25]{E07 (R08), STSRS scenario} (A05.west);
+\node[font=\scriptsize, text=gray, align=center] at (15,-6.75) {no edge to the OT assets};
+\end{tikzpicture}}
+\caption{Dependency graph v3 (7 assets, 7 edges). Arrows point from the provider to the dependent asset; the rules of each edge are in brackets}
+\label{fig:graph}
+\end{figure}
+
+An effect can move along an edge only if a propagation rule matches it. Each rule states the effect
+required at the provider, the effect produced at the dependent asset, the operating condition that must
+hold and its source (Table~\ref{tab:rules}). R01--R06 are the documented rules of the original graph;
+R08--R10 were added for the effects found in the data, where R09 and R10 cover a \emph{degraded} radio
+link, which differs from a completely lost link (R03, R04).
+
+\begin{table}[!htbp]
+\centering
+\caption{Propagation rules of graph v3}
+\label{tab:rules}
+\footnotesize
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}p{0.7cm}>{\raggedright\arraybackslash}p{1.5cm}>{\raggedright\arraybackslash}p{3.7cm}L>{\raggedright\arraybackslash}p{2.0cm}}
+\toprule
+Rule & Edge & Required effect & Propagated effect & Source \\
+\midrule
+R01 & E01 A02$\rightarrow$A03 & Track clearance cannot be verified & Route status unavailable to the RBC & \cite{railbaltica2025} \\
+R02 & E02 A01$\rightarrow$A02 & Central route command service unavailable & Route-setting commands not delivered & \cite{railbaltica2025} \\
+R03 & E03 A04$\rightarrow$A03 & Radio communication unavailable & RBC radio link lost & \cite{unisig026} \\
+R04 & E04 A04$\rightarrow$A05 & Radio communication unavailable & On-board radio link lost & \cite{unisig026} \\
+R05 & E05 A03$\rightarrow$A05 & Movement authority cannot be delivered & No new movement authority & \cite{unisig026} \\
+R06 & E06 A06$\rightarrow$A02 & Occupancy information unavailable & Track clearance cannot be verified & \cite{railbaltica2025} \\
+R08 & E07 A01$\rightarrow$A05 & Train supervision degraded & Supervision messages late or lost & \cite{abukeshek2026stsrs} \\
+R09 & E04 A04$\rightarrow$A05 & Radio communication degraded & Safety radio messages late or lost & \cite{unisig026,era093} \\
+R10 & E03 A04$\rightarrow$A03 & Radio communication degraded & Safety radio messages late or lost & \cite{unisig026,era093} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Events with the same dataset, asset and initial effect form one \emph{impact request}, so the analysis
+runs once per group. For each request, a conditional depth-first search starts at the attacked asset and
+follows an outgoing edge only if one of its rules requires the current effect; it then continues from the
+dependent asset with the propagated effect. An asset already on the current path is not visited again on
+that path, so cycles cannot cause endless loops. A request ends with one of three statuses: \emph{potential
+impact} (at least one path, listed with its rules and the conditions to verify), \emph{contained} (the asset
+has no outgoing dependency) or \emph{no supported propagation} (outgoing edges exist but no rule matches the
+effect). The engine also provides a strict mode in which all rules remain disabled until they are
+operationally validated; in this mode no effect spreads, which serves as a safety check. For comparison,
+the \emph{direct-connection baseline} marks every asset directly connected to the attacked asset without
+checking the effect. It represents the simple assumption that a connection is enough for an effect to
+spread, which the research question tests. Table~\ref{tab:impact} lists the results of the eight requests,
+and Figure~\ref{fig:sequence} shows the sequence of one attack through the system.
+
+\begin{table}[!htbp]
+\centering
+\caption{Impact analysis results for the eight attack groups}
+\label{tab:impact}
+\footnotesize
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}p{1.65cm}L>{\raggedleft\arraybackslash}p{1.4cm}>{\raggedright\arraybackslash}p{3.0cm}>{\raggedright\arraybackslash}p{1.6cm}}
+\toprule
+Dataset & Attacked asset and first effect & Events & Result & Can also affect \\
+\midrule
+STSRS & A01, train supervision degraded & 313,598 & Potential impact & A05 \\
+STSRS & A04, radio communication degraded & 365,238 & Potential impact & A03, A05 \\
+STSRS & A04, message integrity compromised (replay) & 321,888 & No supported propagation & -- \\
+SCADANet & A01, unauthorized command accepted & 132 & No supported propagation & -- \\
+SCADANet & A02, unauthorized command accepted & 467 & No supported propagation & -- \\
+SCADANet & A07, service unavailable & 59,769 & Contained & -- \\
+SCADANet & A07, operational information stolen & 388 & Contained & -- \\
+SCADANet & A07, application data compromised & 52 & Contained & -- \\
+\midrule
+\multicolumn{2}{l}{Total} & 1,061,532 & & \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{figure}[!htbp]
+\centering
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[
+  ll/.style={draw, fill=blue!8, font=\scriptsize, align=center, text width=3.1cm, minimum height=1.7cm},
+  msg/.style={-{Stealth[length=2mm]}, thick},
+  ret/.style={-{Stealth[length=2mm]}, dashed},
+  ml/.style={font=\footnotesize, fill=white, inner sep=1pt, align=center},
+  self/.style={-{Stealth[length=2mm]}, thick, rounded corners=1pt}
+]
+\def\xa{0}\def\xb{3.4}\def\xc{6.8}\def\xd{10.2}\def\xe{13.6}\def\xf{17.0}\def\xg{20.4}\def\xh{23.8}
+\node[ll] at (\xa,0) {Railway Security\\Analyst};
+\node[ll] at (\xb,0) {RailShield\\website};
+\node[ll] at (\xc,0) {\texttt{railshield-scadanet-}\\\texttt{detection-model} /\\\texttt{railshield-stsrs-}\\\texttt{detection-model}};
+\node[ll] at (\xd,0) {\texttt{event-to-asset-}\\\texttt{mapping-scada} /\\\texttt{stsrs-event-to-}\\\texttt{asset-mapping}};
+\node[ll] at (\xe,0) {\texttt{evidence-review-}\\\texttt{asset-registry}};
+\node[ll] at (\xf,0) {\texttt{dependency-graph}};
+\node[ll] at (\xg,0) {\texttt{railshield-end-to-}\\\texttt{end-system-test}};
+\node[ll] at (\xh,0) {Results snapshot\\(\texttt{results.js})};
+\foreach \x in {\xa,\xb,\xc,\xd,\xe,\xf,\xg,\xh} \draw[dashed, gray] (\x,-0.9) -- (\x,-16.2);
+% analysis run on Kaggle
+\node[font=\footnotesize\bfseries, anchor=west] at (\xc-1.5,-1.3) {Analysis run on Kaggle};
+\draw[msg] (\xd,-1.9) -- node[ml,above]{load model; predict(raw rows)} (\xc,-1.9);
+\draw[ret] (\xc,-2.6) -- node[ml,above]{label, confidence, version} (\xd,-2.6);
+\draw[self] (\xd,-3.1) -- ++(0.5,0) -- ++(0,-0.45) -- ++(-0.5,0);
+\node[ml, anchor=west] at (\xd+0.6,-3.32) {build canonical events};
+\draw[msg] (\xd,-4.2) -- node[ml,above]{read mapping table} (\xe,-4.2);
+\draw[ret] (\xe,-4.9) -- node[ml,above]{rows with evidence} (\xd,-4.9);
+% alt frame
+\draw (\xd-1.6,-5.4) rectangle (\xf+1.6,-8.9);
+\node[font=\footnotesize\bfseries, anchor=north west, draw, fill=white, inner sep=2pt] at (\xd-1.6,-5.4) {alt};
+\node[ml, anchor=west] at (\xd-0.95,-5.8) {[normal traffic, target outside the network, or scan only]};
+\draw[self] (\xd,-6.2) -- ++(0.5,0) -- ++(0,-0.45) -- ++(-0.5,0);
+\node[ml, anchor=west] at (\xd+0.6,-6.42) {save the stop reason};
+\draw[dashed] (\xd-1.6,-7.0) -- (\xf+1.6,-7.0);
+\node[ml, anchor=west] at (\xd-0.95,-7.4) {[observed or inferred initial effect]};
+\draw[msg] (\xd,-8.3) -- node[ml,above]{impact requests} (\xf,-8.3);
+% impact
+\draw[self] (\xf,-9.5) -- ++(0.5,0) -- ++(0,-0.45) -- ++(-0.5,0);
+\node[ml, anchor=west] at (\xf+0.6,-9.72) {conditional DFS};
+\draw[self] (\xf,-10.4) -- ++(0.5,0) -- ++(0,-0.45) -- ++(-0.5,0);
+\node[ml, anchor=west] at (\xf+0.6,-10.62) {evaluate vs.\ reference};
+\draw[msg] (\xf,-11.5) -- node[ml,above]{impact results} (\xg,-11.5);
+\draw[self] (\xg,-12.0) -- ++(0.5,0) -- ++(0,-0.45) -- ++(-0.5,0);
+\node[ml, anchor=west] at (\xg+0.6,-12.22) {check hand-offs};
+\draw[msg] (\xg,-12.9) -- node[ml,above]{checked results} (\xh,-12.9);
+% website
+\node[font=\footnotesize\bfseries, anchor=west] at (\xa-1.5,-13.5) {Use of the website};
+\draw[msg] (\xa,-14.0) -- node[ml,above]{open event analysis} (\xb,-14.0);
+\draw[msg] (\xb,-14.6) -- node[ml,above]{read event and impact results} (\xh,-14.6);
+\draw[ret] (\xh,-15.2) -- node[ml,above]{saved results} (\xb,-15.2);
+\draw[ret] (\xb,-15.9) -- node[ml,above]{summary, path, impact} (\xa,-15.9);
+\end{tikzpicture}}
+\caption{Sequence diagram of one attack from detection to its potential impact. Lifelines in monospace are the Kaggle notebooks}
+\label{fig:sequence}
+\end{figure}
+
+\subsection{Simulation}
+\label{sec:simulation}
+
+A dedicated railway simulator was not built in this semester. STSRS itself provides simulated
+train-to-control-centre traffic and is the source of the attack events, and the impact evaluation uses the
+measurements published by Abukeshek et al.\ \cite{abukeshek2026simulation}. In their DoS scenario, latency
+rose above 3~s, 15\% of the telemetry packets were dropped and a braking overshoot of 12--18~m was
+observed; in their jamming scenario, the signal-to-noise ratio fell to 3--5~dB, the bit error rate
+exceeded 18\% and an unsafe braking delay of about 2.8~s was observed. From these results the evaluation
+reference was built: the affected assets are A01 and A05 for DoS, and A04 and A05 for jamming. None of the
+propagation rules was written from this study, so the comparison is not circular. Replay has no published
+measurement and is shown for demonstration only; a dedicated simulator is planned for Senior Project II.
+
+\subsection{Demo Interface}
+
+The demo interface is the website presented in Section~\ref{sec:prototype}, available at
+\url{https://la109m.github.io/RailShield/prototype/}. It reads a results snapshot generated from the
+validated notebook outputs, so every number displayed comes from the analysis runs. Because no backend is
+included in this semester, the file-upload card states that it requires the server planned for Senior
+Project II.
+
+\subsection{Code Repository}
+
+The source code is available on GitHub at \url{https://github.com/la109m/RailShield}. The repository
+contains the seven notebooks in running order (\texttt{notebooks/}), the impact engine with its unit tests
+(\texttt{impact\_engine/}), the website (\texttt{prototype/}), the asset research files
+(\texttt{research/}) and this report with its \LaTeX{} source (\texttt{report/}). The \texttt{README.md}
+file describes the running order of the notebooks and the steps to run the tests and open the website.
+
+\section{Testing and Validation}
+
+\subsection{Unit Testing}
+
+Unit testing was applied at two levels. First, the impact engine has 19 unit tests written with pytest,
+all of which pass (Table~\ref{tab:unit}). Second, every notebook ends with a validation cell that checks
+its own outputs and prints PASS for each check (Table~\ref{tab:nbchecks}).
+
+\begin{table}[!htbp]
+\centering
+\caption{Unit tests of the impact engine (19 tests, all passed)}
+\label{tab:unit}
+\small
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}p{3.3cm}L>{\centering\arraybackslash}p{1.1cm}}
+\toprule
+Group & What is tested & Tests \\
+\midrule
+Graph loading & Number of assets and dependencies, documented edges only, reverse dependency excluded & 4 \\
+Rule selection & Strict mode excludes unvalidated rules; search without eligible rules or conditions & 3 \\
+Conditional search & Positive path; unsatisfied condition blocks propagation; effect mismatch blocks propagation; alternative paths preserved; cycle prevention & 5 \\
+Explanation output & Empty and generated explanation paths; evidence preserved along the path & 3 \\
+Aggregation & Affected assets from no path and from several paths & 2 \\
+Input validation & Unqualified SCADANet and STSRS records are rejected & 2 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{table}[!htbp]
+\centering
+\caption{Validation checks at the end of each notebook (all passed)}
+\label{tab:nbchecks}
+\footnotesize
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}p{6.0cm}L}
+\toprule
+Notebook & Main checks \\
+\midrule
+\texttt{evidence-review-asset-registry} & Saved register matches the input; observed effects have values and units; evaluation reference uses verified evidence only; every attack class and victim role has a mapping row; saved files match the manifest (7 checks) \\
+\texttt{railshield-scadanet-detection-model} & No row or network group shared between splits; cascade beats the baseline; one prediction per raw row; a file with a missing column is rejected; RF and DNN compared on the same rows (5 checks) \\
+\texttt{railshield-stsrs-detection-model} & Test period after training period; no test row used for training, tuning or calibration; all models beat the baseline; same test rows for all models; a record without latency is rejected (6 checks) \\
+\texttt{event-to-asset-mapping-scada} & Accuracy recalculated from the event file; no unresolved attack; every mapping and effect has evidence; requests cover all events marked for impact (4 checks) \\
+\texttt{stsrs-event-to-asset-mapping} & Accuracy recalculated and above the baseline; every attack mapped with evidence; requests cover all marked events (3 checks) \\
+\texttt{dependency-graph} & Graph has no cycle and every edge has evidence; strict mode gives no propagation; backend unit tests pass; every request has a status and every rule a source (5 checks) \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Integration Testing}
+
+Integration testing was performed by the \texttt{railshield-end-to-end-system-test} notebook, which reads
+the outputs of the other six notebooks and checks every hand-off between them (Table~\ref{tab:integration}).
+It also traces one event from its raw row to its potential impact for each of the eight impact requests and
+confirms the nine proposal requirements in its checklist. All checks passed. The website was tested with
+an automated browser script that opens every page, dialog and download.
+
+\begin{table}[!htbp]
+\centering
+\caption{Testing and validation record (integration and system tests)}
+\label{tab:integration}
+\scriptsize
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}p{0.55cm}>{\raggedright\arraybackslash}p{3.6cm}>{\raggedright\arraybackslash}p{3.3cm}L>{\raggedright\arraybackslash}p{0.95cm}}
+\toprule
+ID & Test & Expected & Actual & Status \\
+\midrule
+T01 & Registry files unchanged after the registry stage & Same SHA-256 fingerprints & All 11 files match & Pass \\
+T02 & SCADANet model to mapping & Same label on every test row & 89,356 / 89,356 identical & Pass \\
+T03 & STSRS model to mapping & Same label on every test row & 2,000,000 / 2,000,000 identical & Pass \\
+T04 & Registry to mapping & Only registry rows used; no unresolved event & 0 unknown IDs; 0 unresolved & Pass \\
+T05 & Mapping to impact engine & Same requests and event counts & 8 requests, 1,061,532 events & Pass \\
+T06 & Impact engine to evaluation & Totals equal the sum of scenarios; reference agrees & Both agree & Pass \\
+T07 & Normal traffic & Not mapped, no impact & 20,313 and 999,276 not mapped & Pass \\
+T08 & Scan events & No functional effect, no request & 7,720 stopped at the effect stage & Pass \\
+T09 & Target outside the network & Not linked to an asset & 70 kept as outside the network & Pass \\
+T10 & Strict mode (all rules disabled) & No propagation & 0 searches, 0 impact outputs & Pass \\
+T11 & Potential impact paths & Use rules with a source & All paths use sourced rules & Pass \\
+T12 & Trace from raw row to impact & Possible for every request & 8 / 8 requests traced & Pass \\
+T13 & Proposal checklist & All requirements met & 9 / 9 met & Pass \\
+T14 & Website pages, dialogs and downloads & All work without console errors & All work, 0 errors & Pass \\
+T15 & Usability walkthrough and contrast check & Tasks in few actions; WCAG contrast met & 5 / 5 tasks in $\leq$ 3 actions; all ratios $\geq$ 4.5:1 & Pass \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Detection Evaluation}
+\label{sec:deteval}
+
+Tables~\ref{tab:scada} and~\ref{tab:stsrs} report the test results. All models were tuned on validation
+data, and the test data was used only once. Every model clearly outperforms the majority baseline. On
+SCADANet, the Random Forest is better than the DNN in both tasks and produces about half as many false
+alarms: it reaches a precision of 96.96\% and a recall of 99.81\%, missing 126 of 67,073 attacks and
+raising 2,096 false alarms on 22,283 normal flows. Its false-positive rate rose from 3.09\% on validation
+to 9.41\% on test, because the test networks are new to the model. The macro F1-score of the attack-type
+task is computed over the classes present in the test set, because the Modbus false-data class has no test
+records.
+
+\begin{table}[!htbp]
+\centering
+\caption{SCADANet test results (89,356 records)}
+\label{tab:scada}
+\small
+\begin{tabular}{llccc}
+\toprule
+Task & Model & Accuracy & Macro F1 & False-positive rate \\
+\midrule
+\multirow{3}{*}{Attack or normal} & Majority baseline & 75.06\% & 0.4288 & -- \\
+ & \textbf{Random Forest} & \textbf{97.51\%} & \textbf{0.9658} & \textbf{9.41\%} \\
+ & DNN (128, 64, 32) & 95.76\% & 0.9401 & 16.36\% \\
+\midrule
+\multirow{3}{*}{Attack type} & Majority baseline & 56.84\% & 0.0558 & -- \\
+ & \textbf{Random Forest cascade} & \textbf{97.49\%} & \textbf{0.8368} & -- \\
+ & DNN (128, 64, 32) & 95.50\% & 0.7704 & -- \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+On STSRS, the Random Forest has the best score among the single-reading models. Its per-class F1-score is
+0.948 for Normal, 0.843 for DoS, 0.854 for Jamming and 0.965 for Replay, and most errors are confusions
+between DoS and Jamming. In the attack-or-normal view, its false-positive rate is 9.52\% and its
+false-negative rate 0.44\%, and its expected calibration error is 0.0079, so its confidence values are
+close to its real accuracy \cite{guo2017calibration}. Table~\ref{tab:confusion} gives the confusion matrices of the two selected
+models on the test sets.
+
+\begin{table}[!htbp]
+\centering
+\caption{Confusion matrices of the selected Random Forest models on the test sets (rows: actual class; columns: predicted class)}
+\label{tab:confusion}
+\small
+\begin{subtable}{0.36\linewidth}
+\centering
+\caption{SCADANet, stage 1}
+\begin{tabular}{lrr}
+\toprule
+ & Normal & Attack \\
+\midrule
+Normal & 20,187 & 2,096 \\
+Attack & 126 & 66,947 \\
+\bottomrule
+\end{tabular}
+\end{subtable}\hfill
+\begin{subtable}{0.62\linewidth}
+\centering
+\caption{STSRS}
+\begin{tabular}{lrrrr}
+\toprule
+ & Normal & DoS & Jamming & Replay \\
+\midrule
+Normal & 995,323 & 38,921 & 43,867 & 21,889 \\
+DoS & 3,952 & 258,709 & 37,339 & 0 \\
+Jamming & 0 & 15,968 & 284,032 & 0 \\
+Replay & 1 & 0 & 0 & 299,999 \\
+\bottomrule
+\end{tabular}
+\end{subtable}
+\end{table}
+
+\begin{table}[!htbp]
+\centering
+\caption{STSRS test results (2,000,000 records)}
+\label{tab:stsrs}
+\small
+\begin{tabular}{lccc}
+\toprule
+Model & Input & Accuracy & Macro F1 \\
+\midrule
+Majority baseline (Normal) & one reading & 55.00\% & 0.1774 \\
+Decision Tree & one reading & 90.07\% & 0.8820 \\
+Hist.\ Gradient Boosting & one reading & 91.60\% & 0.8996 \\
+\textbf{Random Forest (selected)} & \textbf{one reading} & \textbf{91.90\%} & \textbf{0.9026} \\
+DNN (64, 32) & one reading & 91.38\% & 0.8973 \\
+GRU (window 10, 64 units) & last 10 readings & 99.99\% & 0.9999 \\
+Random Forest + 10-reading average & last 10 readings & 99.99\% & 0.9999 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Impact Analysis Validation}
+
+For each evaluated scenario, the predicted affected assets (the attacked asset and the assets reached by
+the analysis) are compared with the assets observed as affected in the published simulation. An asset is a
+true positive (TP) if it is predicted and observed, a false positive (FP) if it is predicted but not
+observed, and a false negative (FN) if it is observed but not predicted (Table~\ref{tab:evaluation}).
+
+\begin{table}[!htbp]
+\centering
+\caption{Impact evaluation against the published simulation (all assets)}
+\label{tab:evaluation}
+\small
+\begin{tabular}{llllcc}
+\toprule
+Scenario & Method & Predicted & Observed & TP / FP / FN & F1 \\
+\midrule
+DoS & RailShield & A01, A05 & A01, A05 & 2 / 0 / 0 & 1.000 \\
+DoS & Baseline & A01, A02, A05 & A01, A05 & 2 / 1 / 0 & 0.800 \\
+Jamming & RailShield & A03, A04, A05 & A04, A05 & 2 / 1 / 0 & 0.800 \\
+Jamming & Baseline & A03, A04, A05 & A04, A05 & 2 / 1 / 0 & 0.800 \\
+\midrule
+\multicolumn{4}{l}{Total RailShield (precision 0.800, recall 1.000)} & 4 / 1 / 0 & \textbf{0.889} \\
+\multicolumn{4}{l}{Total baseline (precision 0.667, recall 1.000)} & 4 / 2 / 0 & 0.800 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+In the DoS scenario, the baseline also marks the interlocking (A02) because it is directly connected to
+the control centre, although the simulation observed no effect on it; RailShield does not mark it because
+no rule links train supervision to route setting. In the jamming scenario, both methods mark the RBC
+(A03), which is not part of the published simulation, so it counts as a false positive for both. When only
+the assets that exist in the simulation are counted (A01, A04 and A05), both methods score 1.000.
+
+\subsection{Usability Testing and User Feedback}
+\label{sec:usability}
+
+The usability of the prototype was evaluated in three ways in this semester: through the feedback
+collected during development, through a task walkthrough of the main analyst tasks, and through a
+colour-contrast check of the interface.
+
+\textbf{User feedback.} The supervisor and the team reviewed the prototype at each iteration.
+Table~\ref{tab:feedback} lists the main feedback items and the changes made in response.
+
+\begin{table}[!htbp]
+\centering
+\caption{Feedback received during development and the resulting changes}
+\label{tab:feedback}
+\small
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}p{2.2cm}>{\raggedright\arraybackslash}p{5.4cm}L}
+\toprule
+Source & Feedback & Change made \\
+\midrule
+Supervisor & Attacks were linked directly to assets without a network layer & Channels and entry points added between each attack and its asset \\
+Supervisor & Models should include deep learning, tuning and a baseline & DNN and GRU models, validation tuning and a majority baseline added \\
+Team review & The technical inspection panel was difficult for an analyst to read & Replaced by one analysis page with a summary sentence and an attack path \\
+Team review & Status labels used internal terms & Replaced by plain labels such as ``Can affect other assets'' and ``Contained'' \\
+Team review & Scenario results were hard to compare & Each scenario shown in its own card with a details dialog \\
+Team review & Archive entries could not be opened, and JSON files were not useful to an analyst & View opens each report or run with Print / Save as PDF and CSV downloads \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\textbf{Task walkthrough.} Five representative analyst tasks were performed on the final prototype, and the
+minimum number of user actions after login was recorded (Table~\ref{tab:tasks}). All tasks can be
+completed in at most three actions, and every page offers a Guide that explains its content.
+
+\begin{table}[!htbp]
+\centering
+\caption{Task walkthrough on the final prototype}
+\label{tab:tasks}
+\small
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}p{4.2cm}L>{\centering\arraybackslash}p{1.3cm}>{\centering\arraybackslash}p{1.7cm}}
+\toprule
+Task & Path & Actions & Result \\
+\midrule
+1. Find the attack group with the widest potential impact & Shown first on the Overview & 0 & Completed \\
+2. Explain one event and its condition to verify & Overview $\rightarrow$ Open analysis & 1 & Completed \\
+3. Find the assets that depend on the railway radio network & Railway Assets $\rightarrow$ asset card & 2 & Completed \\
+4. Show the jamming attack on the dependency map & Overview $\rightarrow$ Map & 1 & Completed \\
+5. Print the report of the DoS scenario & Reports \& Archive $\rightarrow$ View $\rightarrow$ Print & 3 & Completed \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\textbf{Colour contrast.} Because the interface uses a dark theme, the contrast between text and
+background was calculated with the WCAG~2.1 formula \cite{w3c2018wcag}. The ratios are 14.1:1 for the
+main text, 7.6:1 for the secondary text and between 5.5:1 and 8.4:1 for the coloured status labels, all
+above the 4.5:1 minimum required for normal text. In addition, no status is shown by colour alone, since
+each one is also written in words.
+
+A formal user test with external participants, measuring task success, completion time and the System
+Usability Scale (SUS) \cite{brooke1996sus}, is planned on the complete system in Senior Project II, when
+the analysis of uploaded files will be available.
+
+\section{Conclusion}
+
+This chapter described the workflow, requirements, use cases, prototype, architecture and implementation of
+RailShield. The detection models were compared with baselines and deep learning models, every detected
+attack received a documented decision through a channel and an entry point, and the conditional analysis
+produced eight attack groups, two of which can reach other assets. The unit and integration tests show that
+the components agree with one another, and the evaluation shows that the impact predictions match the
+published observations better than the direct-connection baseline.

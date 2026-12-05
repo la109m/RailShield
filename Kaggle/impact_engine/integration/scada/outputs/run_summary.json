@@ -1,0 +1,33 @@
+{
+  "events": 89356,
+  "team_asset_ids": [
+    "A01",
+    "A02",
+    "A03",
+    "A04",
+    "A05",
+    "A06"
+  ],
+  "team_context_evidence_count": 14,
+  "team_evidence_sha256": {
+    "asset_dependency_evidence_register.csv": "6420e714da40871761b27d7d3a92060b106a4e9f1ba3d3b691105a138c5afb83",
+    "rule_evidence_register.csv": "c172b028e5649fdd848341e89821b523b9da298002d5177a09f26bcd87cc7ff5"
+  },
+  "model_id": "SCADANet:sha256:314648bf837b84d958b534b4b91928a13e6109cc2d23aaa4c2d820b00056fb93",
+  "model_version": "SCADANet_V2",
+  "event_schema_version": "1.0.0",
+  "traffic_counts": {
+    "attack": 69043,
+    "normal_traffic": 20313
+  },
+  "mapping_counts": {
+    "unresolved": 69043,
+    "not_applicable": 20313
+  },
+  "effect_counts": {
+    "blocked_by_mapping": 69043,
+    "not_applicable": 20313
+  },
+  "impact_requests": 0,
+  "team_schema_sha256": "5ef9e92f75f90be00fa3746f4279c8c25501a80b62dc445acd1a8bf67403ddd7"
+}

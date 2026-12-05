@@ -1,0 +1,134 @@
+\chapter{Related Work}
+
+\section{Introduction}
+
+RailShield combines three topics that are usually studied separately: railway IT/OT architecture,
+machine-learning intrusion detection, and dependency-based impact analysis. This chapter first presents the
+background of each topic, then reviews the studies on which the design is based, and finally compares them
+with RailShield to identify the gap that the project addresses.
+
+\section{Background}
+
+\textbf{Railway IT/OT and functional dependencies.} A railway combines on-board equipment, trackside
+equipment, signalling and interlocking, radio communication and central traffic control
+\cite{ibadah2024securing}. In ETCS Level~2, the Radio Block Centre (RBC) sends movement authorities to the
+train over the GSM-R radio network, the interlocking sets safe routes using track occupancy information,
+and the traffic control centre sends route requests to the interlocking \cite{unisig026}. These functions
+depend on one another: if the safe radio connection is lost for longer than a configured supervision time,
+the on-board protection reacts even though the train itself was not attacked \cite{unisig026,era093}.
+ENISA also recommends dividing railway systems into security zones and keeping office IT separate from
+operational zones \cite{enisa2022zoning}.
+
+\textbf{Intrusion detection and traceability.} A supervised detector learns from labelled traffic to
+separate normal records from attacks. It must be tested on data that was not used for training or tuning,
+and hidden leakage through time order or repeated hosts must be excluded \cite{kaufman2012leakage}. When
+later processing stages depend on the detector output, every prediction must also keep a link to its
+original record.
+
+\textbf{Dependency-based impact analysis.} Graph-based security analysis represents components as nodes and
+their relationships as edges, and uses the edges to reason about how a problem in one component can reach
+others. In RailShield, an edge from asset A to asset B means that B requires a function, data stream or
+service provided by A; it does not mean that A and B merely communicate, nor that B is always affected
+when A is attacked.
+
+\section{Literature Review}
+
+Studies on \textbf{railway architecture and risk} describe the subsystems that an attack can reach. Ibadah
+et al.\ \cite{ibadah2024securing} review cybersecurity for on-board and trackside infrastructure and
+propose a layered security framework, while Wang and Liu \cite{wang2022cyber} show that the consequences of
+an incident depend on the affected railway function rather than on the attack type alone. Abukeshek et al.\
+\cite{abukeshek2026taxonomy} systematically review railway cybersecurity research and report open gaps in
+the adoption of critical technologies and in data availability. Studies on \textbf{graph-based security
+analysis} provide the reasoning tools: Neema et al.\ \cite{neema2021model} model railway devices and their
+connections to analyse vulnerabilities with attack trees, Adamos et al.\ \cite{adamos2024enhancing} use
+state dependency graphs to improve the resilience of cyber-physical systems, Akbarzadeh and Katsikas
+\cite{akbarzadeh2023dependency} assess risk through component dependencies and cause--effect conditions,
+and Unger et al.\ \cite{unger2026cybersecurity} extend attack graphs with countermeasures and impact
+assessment for OT systems. Studies on \textbf{detection datasets and models} supply the data used in this
+project: Calvi\~no et al.\ \cite{calvino2025enhancing} compare machine-learning methods for railway attack
+detection, Algul et al.\ \cite{algul2026scadanet} introduce the SCADANet dataset recorded in an industrial
+control laboratory, Polat and Bulut \cite{polat2026multi} describe the laboratory machines and apply deep
+learning to the same traffic, and Abukeshek et al.\ \cite{abukeshek2026stsrs} introduce STSRS, a dataset
+of simulated train-to-control-centre records. Finally, Abukeshek et al.\ \cite{abukeshek2026simulation}
+simulate denial-of-service and radio jamming attacks on a railway control system and measure their effects
+on latency, packet loss, signal quality and braking. Because these observations were produced
+independently of RailShield, they serve as the reference for the impact evaluation
+(Section~\ref{sec:simulation}). Table~\ref{tab:litreview} summarises each study.
+
+{\footnotesize
+\setlength{\tabcolsep}{3pt}
+\renewcommand{\arraystretch}{1.1}
+\begin{longtable}{>{\raggedright\arraybackslash}p{2.1cm}>{\raggedright\arraybackslash}p{3.6cm}>{\raggedright\arraybackslash}p{3.4cm}>{\raggedright\arraybackslash}p{2.8cm}>{\raggedright\arraybackslash}p{3.0cm}}
+\caption{Summary of the reviewed studies}\label{tab:litreview}\\
+\toprule
+Study & Problem and method & Key findings & Limitation & Relevance to RailShield \\
+\midrule
+\endfirsthead
+\toprule
+Study & Problem and method & Key findings & Limitation & Relevance to RailShield \\
+\midrule
+\endhead
+Ibadah et al.\ \cite{ibadah2024securing} & Security of on-board and trackside railway infrastructure; literature review & Identifies subsystem vulnerabilities and proposes a layered framework with continuous monitoring and risk-based modelling & No link from detected events to assets; no quantitative evaluation & Selection of the modelled railway assets \\
+\midrule
+Wang and Liu \cite{wang2022cyber} & Risk of railway cyber-physical systems; risk management methodology & Incident consequences depend on the affected function & Not driven by detection output & Effects are expressed as railway functions \\
+\midrule
+Abukeshek et al.\ \cite{abukeshek2026taxonomy} & State of railway cybersecurity research; systematic review & Gaps in critical technologies, data privacy and training & No system is implemented & Research context and motivation \\
+\midrule
+Neema et al.\ \cite{neema2021model} & Network vulnerability of railway infrastructure; model-based analysis with attack trees & Quantitative risk analysis on a railway case study & Detection results are not an input & Explicit, directed asset relationships \\
+\midrule
+Adamos et al.\ \cite{adamos2024enhancing} & Attack resilience of cyber-physical systems; state dependency graphs & Dependency models reveal critical states & Graph nodes are system states, not assets & Dependency-based reasoning \\
+\midrule
+Akbarzadeh and Katsikas \cite{akbarzadeh2023dependency} & Risk assessment of cyber-physical systems; component dependencies with cause--effect conditions & A connection alone does not imply that an effect spreads & General systems; no railway model or detection input & Condition check before an effect is propagated \\
+\midrule
+Unger et al.\ \cite{unger2026cybersecurity} & OT risk assessment; attack graphs with countermeasures and impact & Structured view of attacker paths and their impact & Analyses possible attacks before they occur & Contrast: RailShield starts from detected events \\
+\midrule
+Calvi\~no et al.\ \cite{calvino2025enhancing} & Railway attack detection; comparison of machine-learning models & Machine learning detects railway attacks; class imbalance must be handled & Analysis ends at the attack label & Detection baseline and imbalance handling \\
+\midrule
+Algul et al.\ \cite{algul2026scadanet} & Lack of SCADA intrusion data; labelled dataset from an industrial lab & Normal traffic and 13 attack types & Laboratory devices, no railway identifiers & First dataset (SCADANet) \\
+\midrule
+Polat and Bulut \cite{polat2026multi} & SCADA attack detection; multi-component deep learning & Describes the lab machines and their roles & Same laboratory setting & Roles used for the lab-to-railway mapping \\
+\midrule
+Abukeshek et al.\ \cite{abukeshek2026stsrs} & Lack of railway security data; simulated train-to-control-centre dataset & Normal, DoS, jamming and replay records & Simulated data from few trains & Second dataset (STSRS) \\
+\midrule
+Abukeshek et al.\ \cite{abukeshek2026simulation} & Effects of DoS and jamming on train control; network and radio simulation & Measured latency, packet loss, bit error rate and braking effects & Only two attack types & Independent reference for the impact evaluation \\
+\bottomrule
+\end{longtable}
+}
+
+\section{Comparison and Research Gap}
+
+Table~\ref{tab:related} compares RailShield with three of the reviewed systems on the criteria of the
+research question. The comparison concerns scope only and does not claim that RailShield performs better
+than these studies on their own tasks.
+
+\begin{table}[!htbp]
+\centering
+\caption{Comparison of related systems}
+\label{tab:related}
+\small
+\begin{tabularx}{\linewidth}{L>{\centering\arraybackslash}p{2.0cm}>{\centering\arraybackslash}p{2.3cm}>{\centering\arraybackslash}p{2.3cm}>{\centering\arraybackslash}p{2.4cm}}
+\toprule
+Criteria & RailShield & Calvi\~no et al.\ \cite{calvino2025enhancing} & Neema et al.\ \cite{neema2021model} & Akbarzadeh \& Katsikas \cite{akbarzadeh2023dependency} \\
+\midrule
+Railway context & Yes & Yes & Yes & No (general CPS) \\
+ML detection on traffic & Yes & Yes & No & No \\
+Links each detected event to an asset & Yes & No & No & No \\
+Uses dependencies between assets & Yes & No & Yes & Yes \\
+Checks conditions before an effect spreads & Yes & No & Not the focus & Yes \\
+Compared with independent observations & Yes (2 scenarios) & Not applicable & Not reported & Not reported \\
+Explanation interface for the analyst & Yes & Not the focus & Not the focus & Not the focus \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Detection studies end at the attack label, whereas dependency and risk studies do not start from actual
+detection output. None of the reviewed works follows a detected record through an entry point to an asset
+and then to its possible downstream effects, verified against independent observations. RailShield
+addresses this gap within a small and traceable model.
+
+\section{Conclusion}
+
+The reviewed studies support the three building blocks of the project: a railway reference architecture,
+machine-learning detection and condition-aware dependency analysis. They also set an important limit: a
+detected attack is not proof of a functional effect, and an edge in a graph is not proof that an effect
+spreads. Chapter~\ref{ch:design} explains how these points were translated into the RailShield design.

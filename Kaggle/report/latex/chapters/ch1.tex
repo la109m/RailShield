@@ -1,0 +1,140 @@
+\chapter{General Description}
+
+\section{Introduction}
+
+Railway cyber-physical systems combine enterprise information technology (IT), operational technology
+(OT), supervisory control and field equipment. Traffic management, signalling, train protection and
+train-to-ground radio exchange data continuously, and many of these functions cannot operate correctly
+when another one fails \cite{ibadah2024securing,wang2022cyber}. Because of this interdependence, a cyber
+attack on one component can have consequences far from the network endpoint where it was detected. For a
+security analyst, knowing that an attack occurred is therefore only the first question; the next questions
+are where it entered, which asset it reached, and what else could be affected.
+
+Existing research usually addresses one side of this problem. Intrusion detection studies train models that
+label traffic as normal or malicious \cite{calvino2025enhancing,algul2026scadanet}, whereas risk-analysis
+studies model assets and the relationships between them \cite{neema2021model,akbarzadeh2023dependency}.
+This project connects the two sides. RailShield is a limited and reproducible prototype that takes the
+output of a detection model and follows each attack from the detected record, through a communication
+channel and an entry point, to a modelled railway asset, then to its initial effect on that asset and to
+the other assets that depend on it. RailShield does not claim confirmed compromises; it estimates
+\emph{potentially} affected assets and explains the dependency path and the conditions behind each
+estimate.
+
+\section{Problem Definition}
+
+A detection label alone does not indicate which railway asset was targeted or whether a railway function
+was disturbed. Conversely, a graph of connections is not sufficient evidence that an effect will propagate,
+because the dependency type, the attack mechanism and the operational state also matter
+\cite{adamos2024enhancing,akbarzadeh2023dependency}. In addition, public industrial datasets do not
+identify real railway devices, so the link between a detected event and a railway asset has to be built
+and justified explicitly.
+
+The research question defined in the proposal is: \emph{Can evidence-supported event-to-asset mapping and
+condition-aware dependency analysis identify potentially affected railway assets more accurately than a
+direct-connection baseline when evaluated against independent simulation observations?} Answering this
+question requires two separate evaluations: detection quality is measured on held-out labelled records,
+while impact quality is measured against observed attack effects that were not produced by the project's
+own rules.
+
+\section{Aim of the Project}
+
+The aim of RailShield is to develop and evaluate a railway IT/OT cybersecurity prototype that integrates
+machine-learning attack detection, source-supported dependency modelling and simulation-based potential
+impact analysis, in which every decision can be traced back to its input record and to the evidence behind
+it.
+
+\section{Objectives}
+
+\begin{enumerate}
+  \item Develop and evaluate machine-learning classifiers for benign and malicious industrial traffic
+        using precision, recall, F1-score and false-positive rate on held-out data.
+  \item Construct and validate a limited directed railway IT/OT dependency graph from documented
+        reference architectures, recording asset roles, edge meanings and supporting sources.
+  \item Implement an integrated workflow that maps detected events to modelled assets, estimates
+        conditional downstream effects and displays the affected assets with explainable paths.
+  \item Evaluate railway-relevant attack scenarios against independently observed simulation outcomes
+        and a direct-connection baseline using asset-level metrics.
+\end{enumerate}
+
+\section{Project Scope}
+
+Senior Project I delivers a minimum viable prototype that covers the complete chain on recorded data:
+dataset audit and preprocessing, detection models with a baseline and a deep learning comparison, an asset
+and evidence registry with a network layer, event-to-asset mapping, initial-effect qualification, a
+dependency graph with propagation rules, a conditional impact analysis, an evaluation against a published
+simulation, and an interactive website for the analyst.
+
+RailShield is a university prototype and is not connected to a railway operator. The following items are
+outside the first-semester scope and are planned for Senior Project II: a backend server and database that
+analyse newly uploaded files, a dedicated railway attack simulator, and the validation of the propagation
+rules on an operational system. The railway model follows the ERTMS/ETCS Level~2 reference architecture
+\cite{unisig026,enisa2022zoning} and does not represent the network of a specific railway operator.
+
+\section{Plan (Gantt Chart)}
+
+The project was planned over 16 weeks, from 23 August to 10 December 2026, in six phases with a
+Sunday-to-Thursday working week (Figure~\ref{fig:gantt}). The phases were initiation and research
+(23 August--17 September), analysis and design (13 September--1 October), proposal (20 September--8
+October), implementation (8 October--11 November), integration, testing and evaluation (12 November--1
+December), and final report and demonstration (19 November--7 December). Tasks are linked by finish-to-start dependencies; for example, model training started only after the
+dataset audit, and system integration started only when the detection model, the impact engine and the
+website were ready. The five milestones of the course are listed in Table~\ref{tab:milestones}.
+
+\begin{table}[H]
+\centering
+\caption{Project milestones}
+\label{tab:milestones}
+\small
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}p{4.6cm}>{\raggedright\arraybackslash}p{3.3cm}L}
+\toprule
+Milestone & Official due date & Depends on \\
+\midrule
+Abstract submission & 10 September 2026 & Literature review \\
+Updated abstract & 19 September 2026 & Problem definition; aims and objectives \\
+Proposal submission & 10 October 2026 & Proposal writing and review; dependency graph design \\
+Final report submission & 5 December 2026 & Final report writing; evaluation and baseline comparison \\
+Final presentation and demonstration & 8--10 December 2026 & Demo and presentation preparation \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\linewidth]{gantt.pdf}
+\caption{RailShield project plan (Gantt chart), 23 August--10 December 2026. Dark bars are phases, blue bars are tasks with their assigned members, orange diamonds are milestones, arrows are finish-to-start dependencies and grey columns are weekends}
+\label{fig:gantt}
+\end{figure}
+
+Until the proposal, the research, design and writing tasks were shared by all five members. From the
+implementation phase onward, each member led one component so that the components could be developed in
+parallel (Table~\ref{tab:roles}).
+
+\begin{table}[H]
+\centering
+\caption{Team roles from the implementation phase onward}
+\label{tab:roles}
+\small
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}p{3.2cm}L}
+\toprule
+Member & Lead responsibility \\
+\midrule
+Aryam Alzahrani & Dataset audit and preprocessing; SCADANet detection models \\
+Raghad Alzubaidi & STSRS detection models, temporal data split and prediction outputs \\
+Ahad Alasmari & Dependency graph, propagation rules and conditional impact engine \\
+Ruba Aljuhani & Evidence registry and network layer, event-to-asset mapping, integration and end-to-end testing \\
+Lama Alharthy & Asset register and attack-to-asset matrix; use case and Gantt chart figures; website \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Progress was reviewed in regular meetings with the supervisor, in which completed tasks were recorded and
+the plan was updated. Following the supervisor's request that the mapping evidence, the dependency rules
+and the models be validated before integration, a network layer with entry points was added and both
+detection models were reviewed within the integration, testing and evaluation phase, so the milestones of
+the plan were kept.
+
+\section{Conclusion}
+
+This chapter explained why detecting an attack is not sufficient in a railway IT/OT environment, stated the
+research question, aim and objectives, defined the first-semester scope, and presented the project plan.
+The next chapter reviews the studies on which the design is based.
