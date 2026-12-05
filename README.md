@@ -14,34 +14,19 @@ RailShield/
 ├── WEB_CHANGES.md          what changed in the website for this version
 ├── prototype/              clickable website prototype (HTML, CSS, JavaScript)
 │   ├── index.html
-│   ├── style.css           theme, colours and layout (Lama)
+│   ├── style.css           theme, colours and layout
 │   ├── ui.css              layout layer: spacing, chips, attack path, dialogs, print view
 │   ├── icons.css           line-icon set
 │   └── js/
-│       ├── data.js         assets and dependency edges (Lama)
-│       ├── app.js          page switching, login, popups (Lama)
-│       ├── results.js      results snapshot from the team notebooks (do not edit by hand)
+│       ├── data.js         assets and dependency edges 
+│       ├── app.js          page switching, login, popups 
+│       ├── results.js      results snapshot from the team notebooks 
 │       ├── live.js         icons, asset A07, link E07, effect rules, graph drawing, helpers
 │       ├── pages.js        pages, dialogs and page guide
 │       └── reports.js      reports and saved runs (view, print, CSV download)
 ├── research/               asset knowledge base (CSV / JSON / Markdown)
 └── screenshots/            screenshots of each page and dialog
 ```
-
-## Run the prototype locally
-
-Option 1: open `prototype/index.html` in a browser.
-
-Option 2: run a small local server (needs Python 3):
-
-```
-cd prototype
-python -m http.server 8000
-```
-
-Then open http://localhost:8000.
-
-On the login screen, enter any workspace name and any passphrase. This is a demo screen only; nothing is sent to a server.
 
 ## Pages
 
@@ -106,7 +91,7 @@ Asset A07 (Railway IT Services) and link E07 (Traffic Control Centre → On-boar
 2. Replace `results.js` with API calls, and handle loading, empty and error states.
 3. Add file upload so the analyst can analyse a new SCADANet or STSRS file.
 4. Let the analyst mark each event as a real threat or a false alarm.
-5. Expand the model (about 25 assets) and the evaluation (8 scenarios).
+5. Expand the modeland the evaluation.
 6. Build the final frontend in React + TypeScript, keeping the same pages and colours.
 
 ## Team
