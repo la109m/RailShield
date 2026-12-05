@@ -4,25 +4,28 @@ Railway cybersecurity impact analysis — Graduation Project I (Group 10).
 
 RailShield links detected security events to modeled railway assets and explains their possible impact through documented dependencies. This repository holds the clickable website prototype and the asset research files.
 
-> **Analysis prototype (Senior Project 1).** Not connected to live railway operations. All results come from the team's notebook runs on the SCADANet and STSRS test data. Uploading new files needs the server planned for Senior Project 2.
+> **Analysis prototype (Senior Project 1).** Not connected to live railway operations. All results come from the team's notebook runs on the SCADANet and STSRS test data. Impacts are possible impacts with conditions to check, not confirmed damage. Uploading new files needs the server planned for Senior Project 2.
 
 ## Repository structure
 
 ```
 RailShield/
 ├── index.html              redirects to the prototype (for GitHub Pages)
+├── WEB_CHANGES.md          what changed in the website for this version
 ├── prototype/              clickable website prototype (HTML, CSS, JavaScript)
 │   ├── index.html
-│   ├── style.css
+│   ├── style.css           theme, colours and layout (Lama)
+│   ├── ui.css              layout layer: spacing, chips, attack path, dialogs, print view
+│   ├── icons.css           line-icon set
 │   └── js/
 │       ├── data.js         assets and dependency edges (Lama)
 │       ├── app.js          page switching, login, popups (Lama)
-│       ├── results.js      results snapshot from the team notebooks
-│       ├── live.js         icons, graph v3, rules, helpers
+│       ├── results.js      results snapshot from the team notebooks (do not edit by hand)
+│       ├── live.js         icons, asset A07, link E07, effect rules, graph drawing, helpers
 │       ├── pages.js        pages, dialogs and page guide
-│       └── reports.js      reports & saved runs (print, CSV)
+│       └── reports.js      reports and saved runs (view, print, CSV download)
 ├── research/               asset knowledge base (CSV / JSON / Markdown)
-└── screenshots/            screenshots of each prototype page
+└── screenshots/            screenshots of each page and dialog
 ```
 
 ## Run the prototype locally
@@ -45,39 +48,66 @@ On the login screen, enter any workspace name and any passphrase. This is a demo
 | Page | What it shows |
 |---|---|
 | Login | Demo entry screen (no real authentication) |
-| Overview | Summary counts, recent events, how RailShield works, the six assets |
-| Security Events | Event list with search and attack-type filter |
-| Incident Analysis | Detection → mapping → impact for one event; blocked when mapping is unresolved |
-| Railway Assets | The six assets with function, inputs, outputs, identifiers, threats and sources |
-| Dependency Map | Graph of edges E01–E06 with an inspector and an accessible table |
-| Archive | Saved analysis snapshots |
-| Reports | Report preview and demo JSON download |
-| Evaluation | DoS and RF Jamming reference scenarios; metrics pending |
+| Overview | Records analysed, attacks detected, events linked to an asset, and the 8 attack groups with their result (can affect other assets, stays at this asset, or contained) |
+| Security Events | Example events from both datasets with search, dataset and result filters, 15 per page; each opens its Event Analysis |
+| Event Analysis | One event from detection to possible impact: summary sentence, attack path (attack → channel → entry point → asset → first effect → possible impact), detection details, entry point and asset, how the effect can spread and under which condition, a small dependency map, and what to do |
+| Railway Assets | The 7 assets, ordered by how much each is affected; details open in a dialog |
+| Dependency Map | Graph v3: 7 assets (A01–A07) and 7 links (E01–E07). Choose an attack to see where it starts and which assets it can reach; list of all links with their meaning; "How attacks enter" table |
+| Scenarios & Evaluation | Denial of service and radio jamming compared with a published simulation; message replay shown as a demonstration only. RailShield vs the direct-connection baseline: F1 0.889 vs 0.800 on all assets, 1.000 for both on the assets in the simulation |
+| Model Results | Detection reported separately for each dataset: majority baseline, Random Forest (selected), DNN and other models, with accuracy, macro F1 and false alarms; details in dialogs |
+| Reports & Archive | 10 reports (one per attack group, plus the evaluation and detection reports) and 4 saved runs; View opens each with Print / Save as PDF and CSV download |
+
+A **Guide** button on every page explains how to read it. Dialogs close with Esc, Close or a click outside.
 
 ## Where the data comes from
 
-- **Assets (A01–A06):** `research/asset_register.csv`
-- **Dependency edges (E01–E06):** Ahad's `dependency_edges.csv`
-- **Impact paths for DEMO-101 and DEMO-102:** Ahad's test run (`integration_impact_results.csv`, experimental mode)
-- **Events DEMO-101 to DEMO-105, archive and reports:** demo fixtures only
+All numbers on the site come from `prototype/js/results.js`, generated from the outputs of the team notebooks on Kaggle. Nothing is typed by hand.
+
+| Saved run | Notebook | Owner |
+|---|---|---|
+| RUN-01 Asset register and network layer | evidence-review-asset-registry | Ruba |
+| RUN-02 SCADANet detection and asset mapping | railshield-scadanet-detection-model → event-to-asset-mapping-scada | Aryam (model), Ruba (mapping) |
+| RUN-03 STSRS detection and asset mapping | railshield-stsrs-detection-model → stsrs-event-to-asset-mapping | Raghad (model), Ruba (mapping) |
+| RUN-04 Dependency graph, impact analysis and evaluation | dependency-graph | Ahad |
+
+**Datasets**
+- **SCADANet** — industrial control lab traffic, 89,356 test records. Assets are linked through the role of the attacked device (lab role analogy), not a real railway device ID. Attacks on internet addresses outside the lab (70) cannot be linked to a railway asset.
+- **STSRS** — simulated train-to-control-centre traffic, 2,000,000 test records.
+
+**Model**
+- Assets A01–A07, dependency links E01–E07, propagation rules R01–R06 and R08–R10.
+- A link A → B means B depends on a function, data stream or service provided by A. An effect moves along a link only when a rule for that effect allows it.
+- Evaluation reference for denial of service and radio jamming: Abukeshek et al. (2026), simulation of DoS and jamming attacks on railway control systems. No RailShield rule was written from this study.
 
 ## Research files
 
 | File | Contents |
 |---|---|
-| `asset_register.csv` / `.json` | The six assets with function, zone, inputs, outputs, identifiers and evidence |
+| `asset_register.csv` / `.json` | Assets A01–A06 with function, zone, inputs, outputs, identifiers and evidence |
 | `asset_identifier_dictionary.csv` | Project IDs, ETCS standard variables, ENISA zone labels and STSRS fields |
 | `attack_asset_matrix.csv` | Threats per asset with source, evidence basis and validation status |
 | `source_evidence_register.csv` | Claim-level evidence with page/section for each source |
 | `edge_evidence_crosswalk.csv` | Evidence for each dependency edge |
 | `asset_research_summary.md` | Summary of method, findings and limitations |
 
-## Next steps (Phase 2)
+Asset A07 (Railway IT Services) and link E07 (Traffic Control Centre → On-board Train Protection, from the STSRS scenario) were added in graph v3 and are defined in `prototype/js/live.js`; they are not yet in the research CSV files.
 
-1. Agree API response formats with the backend (FastAPI).
-2. Replace the demo arrays in `js/data.js` with API calls.
-3. Handle loading, empty and error states from the API (404, 409, 422, 503).
-4. Build the final frontend in React + TypeScript, keeping the same pages and colours.
+## Limitations
+
+- Results describe the SCADANet and STSRS test data, not live railway traffic.
+- SCADANet is a lab testbed: the asset link is an analogy based on the attacked device's role.
+- Some first effects are inferred from the attack technique rather than measured.
+- Impact evaluation uses two scenarios from one study. It shows that the method works as designed; it is not a general accuracy claim.
+- The login screen does not authenticate users.
+
+## Next steps (Senior Project 2)
+
+1. Build the backend (FastAPI) and agree on API response formats.
+2. Replace `results.js` with API calls, and handle loading, empty and error states.
+3. Add file upload so the analyst can analyse a new SCADANet or STSRS file.
+4. Let the analyst mark each event as a real threat or a false alarm.
+5. Expand the model (about 25 assets) and the evaluation (8 scenarios).
+6. Build the final frontend in React + TypeScript, keeping the same pages and colours.
 
 ## Team
 
